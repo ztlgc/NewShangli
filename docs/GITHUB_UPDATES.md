@@ -72,5 +72,5 @@ Gradle 将原始 `flutter.versionName` 和 `flutter.versionCode` 写入应用资
 - 应用内下载、后台下载、取消/重试、重启恢复、完成安装提示、未知来源授权与安装文件缺失均有回归覆盖。
 - 完整回归 `flutter test --no-pub --concurrency=2`：476 项通过、1 项文档截图测试按配置跳过。
 - `dart analyze lib test`：0 error、0 warning，保留 36 条既有 info。
-- Android ARM64 Release 编译通过；APK 元数据确认 versionName `1.2.5`、versionCode `4011`、`native-code: arm64-v8a`、minSdk 24、targetSdk 36；v2 签名与 `zipalign -P 16` 校验通过；合并清单确认 `REQUEST_INSTALL_PACKAGES`、`FileProvider`（`com.example.newshangli.fileprovider`）、`allowBackup=false` 与 `fullBackupContent=false`。
+- Android ARM64 Release 编译通过；APK 元数据确认 versionName `1.2.5`、versionCode `4012`、`native-code: arm64-v8a`、minSdk 24、targetSdk 36；v2 签名与 `zipalign -P 16` 校验通过；合并清单确认 `REQUEST_INSTALL_PACKAGES`、`FileProvider`（`com.example.newshangli.fileprovider`）、`allowBackup=false` 与 `fullBackupContent=false`。
 - 本轮未发布新版本，也未在 Android 真机上验收系统下载通知、未知来源授权与覆盖安装；真机系统安装界面仍需人工确认。
