@@ -55,12 +55,7 @@ class _CanvasState extends State<_Canvas> {
       children: [
         AppTopBar(
           title: '账簿管理',
-          left: AppIconButton(
-            icon: const Icon(AppIcons.arrowLeft, size: 18),
-            backgroundColor: Colors.transparent,
-            foregroundColor: AppColors.textPrimary,
-            onPressed: () => AppNav.pop(context),
-          ),
+          left: AppBackButton(onPressed: () => AppNav.pop(context)),
           right: AppIconButton(
             icon: const Icon(AppIcons.plus, size: 16),
             backgroundColor: Colors.transparent,
@@ -70,6 +65,7 @@ class _CanvasState extends State<_Canvas> {
               if (!context.mounted) return;
               setState(() {});
             },
+            semanticLabel: '新增账簿',
           ),
         ),
         Expanded(
@@ -344,20 +340,32 @@ class _MiniTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return PressableScale(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: colors.softFor(bg),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: AppTypography.base(
-            fontSize: 12,
-            fontWeight: AppTypography.medium,
-            color: colors.foregroundFor(fg),
+    return Semantics(
+      button: true,
+      label: label,
+      child: PressableScale(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: AppTokens.tapTargetMin,
+            minHeight: AppTokens.tapTargetMin,
+          ),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.softFor(bg),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                label,
+                style: AppTypography.base(
+                  fontSize: 12,
+                  fontWeight: AppTypography.medium,
+                  color: colors.foregroundFor(fg),
+                ),
+              ),
+            ),
           ),
         ),
       ),

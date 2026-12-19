@@ -357,12 +357,7 @@ class _DataExportPageState extends State<DataExportPage> {
         children: [
           AppTopBar(
             title: '数据导出',
-            left: AppIconButton(
-              size: 44,
-              icon: const Icon(AppIcons.arrowLeft, size: 18),
-              backgroundColor: Colors.transparent,
-              onPressed: () => AppNav.pop(context),
-            ),
+            left: AppBackButton(onPressed: () => AppNav.pop(context)),
           ),
           Expanded(
             child: Align(
@@ -469,6 +464,10 @@ class _DataExportPageState extends State<DataExportPage> {
                           ],
                         ),
                       ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 16),
+                      TransferMessage(message: _error!, error: true),
+                    ],
                     if (_exporting) ...[
                       const SizedBox(height: 16),
                       AppCard(

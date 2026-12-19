@@ -115,7 +115,7 @@ class AppIconButton extends StatelessWidget {
   const AppIconButton({
     super.key,
     required this.icon,
-    this.size = 36,
+    this.size = AppTokens.tapTargetMin,
     this.backgroundColor = AppColors.gray100,
     this.foregroundColor = AppColors.textSecondary,
     this.onPressed,
@@ -155,6 +155,29 @@ class AppIconButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 统一的二级页面返回按钮：44 触控区、透明底、arrowLeft 图标。
+class AppBackButton extends StatelessWidget {
+  const AppBackButton({
+    super.key,
+    required this.onPressed,
+    this.semanticLabel = '返回上一页',
+  });
+
+  final VoidCallback? onPressed;
+  final String semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppIconButton(
+      icon: const Icon(AppIcons.arrowLeft, size: 18),
+      backgroundColor: Colors.transparent,
+      foregroundColor: context.appColors.textPrimary,
+      onPressed: onPressed,
+      semanticLabel: semanticLabel,
     );
   }
 }

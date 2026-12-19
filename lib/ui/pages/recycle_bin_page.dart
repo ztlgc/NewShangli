@@ -194,16 +194,7 @@ class _RecycleBinContentState extends State<_RecycleBinContent> {
                   children: [
                     AppTopBar(
                       title: _selecting ? '已选择 ${selected.length} 项' : '回收站',
-                      left: AppIconButton(
-                        icon: Icon(
-                          _selecting ? AppIcons.x : AppIcons.arrowLeft,
-                          size: 18,
-                        ),
-                        size: AppTokens.tapTargetMin,
-                        backgroundColor: Colors.transparent,
-                        semanticLabel: _selecting ? '退出选择' : '返回',
-                        onPressed: _back,
-                      ),
+                      left: AppBackButton(onPressed: _back),
                       right: TextButton(
                         onPressed: _selecting
                             ? _exitSelection

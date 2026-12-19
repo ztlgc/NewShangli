@@ -48,25 +48,23 @@ class _CanvasState extends State<_Canvas> {
       children: [
         AppTopBar(
           title: '关系类型管理',
-          left: AppIconButton(
-            icon: const Icon(AppIcons.chevronLeft, size: 14),
-            backgroundColor: context.appColors.surfaceSubtle,
-            foregroundColor: AppColors.textSecondary,
-            onPressed: () => AppNav.pop(context),
-            radius: 12,
-          ),
+          left: AppBackButton(onPressed: () => AppNav.pop(context)),
           right: AppIconButton(
             icon: const Icon(AppIcons.plus, size: 16),
             backgroundColor: context.appColors.surfaceSubtle,
             foregroundColor: AppColors.textSecondary,
             onPressed: () => _openEditor(context, db, null),
             radius: 12,
+            semanticLabel: '新增关系类型',
           ),
         ),
         Expanded(
           child: StreamBuilder<List<RelationType>>(
             stream: db.relationTypesDao.watchAll(),
             builder: (context, typeSnapshot) {
+              if (!typeSnapshot.hasData && !typeSnapshot.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
               final types = typeSnapshot.data ?? const <RelationType>[];
               return StreamBuilder<List<Person>>(
                 stream: db.personsDao.watchAllInAllBooks(),
@@ -91,16 +89,11 @@ class _CanvasState extends State<_Canvas> {
                         child: Column(
                           children: [
                             if (types.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  '暂无类型，点击右上角添加',
-                                  style: AppTypography.base(
-                                    fontSize: 14,
-                                    fontWeight: AppTypography.medium,
-                                    color: context.appColors.textMuted,
-                                  ),
-                                ),
+                              AppEmptyState(
+                                compact: true,
+                                icon: AppIcons.network,
+                                title: '暂无关系类型',
+                                message: '点击右上角 + 新增第一个关系类型',
                               )
                             else
                               for (var i = 0; i < types.length; i++)
@@ -118,17 +111,28 @@ class _CanvasState extends State<_Canvas> {
                                       type: types[i],
                                       onEdit: (type) =>
                                           _openEditor(context, db, type),
+                                      onDelete: () => _confirmDelete(
+                                        context,
+                                        db,
+                                        types[i],
+                                        contactCountByName[types[i].name
+                                                .trim()
+                                                .toLowerCase()] ??
+                                            0,
+                                      ),
                                     ),
                                   ),
-                                  onLongPress: () => _confirmDelete(
-                                    context,
-                                    db,
-                                    types[i],
-                                    contactCountByName[types[i].name
-                                            .trim()
-                                            .toLowerCase()] ??
-                                        0,
-                                  ),
+                                  onLongPress: () {
+                                    _confirmDelete(
+                                      context,
+                                      db,
+                                      types[i],
+                                      contactCountByName[types[i].name
+                                              .trim()
+                                              .toLowerCase()] ??
+                                          0,
+                                    );
+                                  },
                                 ),
                           ],
                         ),
@@ -157,7 +161,7 @@ class _CanvasState extends State<_Canvas> {
     AppNotifier.success(context, '已保存');
   }
 
-  Future<void> _confirmDelete(
+  Future<bool> _confirmDelete(
     BuildContext context,
     AppDatabase db,
     RelationType type,
@@ -165,7 +169,7 @@ class _CanvasState extends State<_Canvas> {
   ) async {
     if (contactCount > 0) {
       AppNotifier.warning(context, '该类型已被 $contactCount 个联系人使用，无法删除');
-      return;
+      return false;
     }
     final ok = await AppDialog.confirm(
       context,
@@ -175,7 +179,7 @@ class _CanvasState extends State<_Canvas> {
       cancelLabel: '取消',
       tone: AppNotificationTone.error,
     );
-    if (ok != true) return;
+    if (ok != true) return false;
     try {
       final relations = await db.contactRelationsDao
           .watchAllWithDetails()
@@ -183,11 +187,13 @@ class _CanvasState extends State<_Canvas> {
       final used = relations.any((e) => e.relation.typeId == type.typeId);
       if (used) throw StateError('该类型正在被使用，无法删除');
       await db.relationTypesDao.deleteById(type.typeId);
-      if (!context.mounted) return;
+      if (!context.mounted) return true;
       AppNotifier.success(context, '已删除');
+      return true;
     } catch (e) {
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       AppNotifier.error(context, '删除失败：$e');
+      return false;
     }
   }
 }
@@ -303,6 +309,7 @@ class _RelationTypeEditorSheetState extends State<_RelationTypeEditorSheet> {
                         ? null
                         : () => Navigator.of(context).pop(false),
                     radius: 12,
+                    semanticLabel: '关闭',
                   ),
                 ],
               ),

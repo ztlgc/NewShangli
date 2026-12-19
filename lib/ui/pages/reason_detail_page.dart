@@ -77,11 +77,8 @@ class _ReasonDetailPageState extends State<ReasonDetailPage> {
           FHeader.nested(
             title: Text(widget.id == null ? '新增事由' : '事由详情'),
             prefixes: [
-              FButton.icon(
-                variant: .ghost,
-                semanticsLabel: '返回',
-                onPress: _saving ? null : () => AppNav.pop(context),
-                child: const Icon(AppIcons.chevronLeft),
+              AppBackButton(
+                onPressed: _saving ? null : () => AppNav.pop(context),
               ),
             ],
             suffixes: [
@@ -219,29 +216,9 @@ class _ReasonDetailPageState extends State<ReasonDetailPage> {
                   ),
                 const SizedBox(height: 16),
                 if (widget.id != null)
-                  PressableScale(
+                  AppDangerButton(
+                    label: '删除事由',
                     onTap: _saving ? null : () => _confirmDelete(context, db),
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: context.appColors.surfaceCard,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: context.appColors.surfaceSubtle,
-                          width: 1,
-                        ),
-                        boxShadow: AppShadows.sm,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '删除事由',
-                        style: AppTypography.base(
-                          fontSize: 14,
-                          fontWeight: AppTypography.medium,
-                          color: AppColors.red500,
-                        ),
-                      ),
-                    ),
                   ),
                 if (widget.id != null && reason == null)
                   Padding(

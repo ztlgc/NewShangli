@@ -60,14 +60,14 @@ class _CanvasState extends State<_Canvas> {
   bool _loadedOnce = false;
 
   static const List<_ThemeOption> _themes = [
-    _ThemeOption(hex: '#312E81', color: AppColors.indigo900),
-    _ThemeOption(hex: '#6366F1', color: AppColors.indigo500),
-    _ThemeOption(hex: '#EC4899', color: AppColors.pink500),
-    _ThemeOption(hex: '#F97316', color: AppColors.orange500),
-    _ThemeOption(hex: '#22C55E', color: AppColors.green500),
-    _ThemeOption(hex: '#3B82F6', color: AppColors.blue500),
-    _ThemeOption(hex: '#A855F7', color: AppColors.purple500),
-    _ThemeOption(hex: '#6B7280', color: AppColors.gray500),
+    _ThemeOption(hex: '#312E81', color: AppColors.indigo900, label: '藏青'),
+    _ThemeOption(hex: '#6366F1', color: AppColors.indigo500, label: '靛蓝'),
+    _ThemeOption(hex: '#EC4899', color: AppColors.pink500, label: '玫红'),
+    _ThemeOption(hex: '#F97316', color: AppColors.orange500, label: '橙色'),
+    _ThemeOption(hex: '#22C55E', color: AppColors.green500, label: '绿色'),
+    _ThemeOption(hex: '#3B82F6', color: AppColors.blue500, label: '蓝色'),
+    _ThemeOption(hex: '#A855F7', color: AppColors.purple500, label: '紫色'),
+    _ThemeOption(hex: '#6B7280', color: AppColors.gray500, label: '灰色'),
   ];
 
   @override
@@ -238,6 +238,7 @@ class _CanvasState extends State<_Canvas> {
         await _db.accountBooksDao.updateOne(updated);
       }
       if (!mounted) return;
+      AppNotifier.success(context, _book == null ? '已创建账簿' : '已保存');
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
@@ -356,7 +357,7 @@ class _CanvasState extends State<_Canvas> {
                       onPickBookTime: _pickBookTime,
                     ),
                     const SizedBox(height: AppLayout.sectionGap),
-                    const _Overline(title: '主题颜色'),
+                    const AppSectionTitle('主题颜色'),
                     const SizedBox(height: 12),
                     _ColorPickerCard(
                       options: _themes,
@@ -372,7 +373,11 @@ class _CanvasState extends State<_Canvas> {
                     ),
                     if (_book != null && !isReadonlyDefault) ...[
                       const SizedBox(height: AppLayout.sectionGap),
-                      _DeleteButton(disabled: _deleting, onTap: _delete),
+                      AppDangerButton(
+                        label: '删除账簿',
+                        busyLabel: '删除中...',
+                        onTap: _deleting ? null : _delete,
+                      ),
                       const SizedBox(height: 8),
                       const _DeleteHint(),
                     ],
@@ -588,28 +593,6 @@ class _SelectRow extends StatelessWidget {
   }
 }
 
-class _Overline extends StatelessWidget {
-  const _Overline({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        title,
-        style: AppTypography.base(
-          fontSize: 12,
-          fontWeight: AppTypography.bold,
-          color: AppColors.textTertiary,
-          letterSpacing: 0.6,
-        ),
-      ),
-    );
-  }
-}
-
 class _ReasonTypePickerSheet extends StatefulWidget {
   const _ReasonTypePickerSheet({
     required this.reasons,
@@ -780,18 +763,35 @@ class _ColorPickerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rows = <List<_ThemeOption>>[];
+    for (var i = 0; i < options.length; i += 4) {
+      rows.add(
+        options.sublist(i, i + 4 > options.length ? options.length : i + 4),
+      );
+    }
     return AppCard(
       padding: AppLayout.pagePadding,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
         children: [
-          for (final opt in options)
-            _ColorDot(
-              key: ValueKey<String>('book_theme_${opt.hex}'),
-              color: opt.color,
-              selected: opt.hex == selectedHex,
-              onTap: onPick == null ? null : () => onPick!(opt.hex),
+          for (var r = 0; r < rows.length; r++) ...[
+            if (r > 0) const SizedBox(height: 4),
+            Row(
+              children: [
+                for (final opt in rows[r])
+                  Expanded(
+                    child: Center(
+                      child: _ColorDot(
+                        key: ValueKey<String>('book_theme_${opt.hex}'),
+                        color: opt.color,
+                        label: opt.label,
+                        selected: opt.hex == selectedHex,
+                        onTap: onPick == null ? null : () => onPick!(opt.hex),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ],
         ],
       ),
     );
@@ -802,19 +802,38 @@ class _ColorDot extends StatelessWidget {
   const _ColorDot({
     super.key,
     required this.color,
+    required this.label,
     required this.selected,
     this.onTap,
   });
 
   final Color color;
+  final String label;
   final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return PressableScale(
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: '主题颜色 $label',
       onTap: onTap,
-      child: _Dot(color: color, selected: selected),
+      child: ExcludeSemantics(
+        child: PressableScale(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: AppTokens.tapTargetMin,
+              minHeight: AppTokens.tapTargetMin,
+            ),
+            child: Center(
+              child: _Dot(color: color, selected: selected),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -827,6 +846,7 @@ class _Dot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     if (!selected) {
       return Container(
         width: 32,
@@ -840,9 +860,9 @@ class _Dot extends StatelessWidget {
       height: 32,
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: context.appColors.surfaceCard,
+        color: colors.surfaceCard,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.indigo500, width: 2),
+        border: Border.all(color: colors.textPrimary, width: 2),
       ),
       child: Container(
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
@@ -886,38 +906,6 @@ class _NoteCard extends StatelessWidget {
   }
 }
 
-class _DeleteButton extends StatelessWidget {
-  const _DeleteButton({required this.disabled, required this.onTap});
-
-  final bool disabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return PressableScale(
-      onTap: disabled ? null : onTap,
-      child: Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: context.appColors.surfaceCard,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: context.appColors.borderSubtle, width: 1),
-          boxShadow: AppShadows.sm,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          disabled ? '删除中...' : '删除账簿',
-          style: AppTypography.base(
-            fontSize: 14,
-            fontWeight: AppTypography.medium,
-            color: AppColors.red500,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _DeleteHint extends StatelessWidget {
   const _DeleteHint();
 
@@ -936,10 +924,15 @@ class _DeleteHint extends StatelessWidget {
 }
 
 class _ThemeOption {
-  const _ThemeOption({required this.hex, required this.color});
+  const _ThemeOption({
+    required this.hex,
+    required this.color,
+    required this.label,
+  });
 
   final String hex;
   final Color color;
+  final String label;
 }
 
 String _labelByReasonType(String reasonType) {

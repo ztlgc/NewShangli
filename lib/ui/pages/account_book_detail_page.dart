@@ -20,6 +20,7 @@ import '../ui_kit.dart';
 import '../../utils/date_util.dart';
 import '../widgets/record_list_row.dart';
 import 'account_book_data_import_page.dart';
+import 'account_book_edit_page.dart';
 import 'record_detail_page.dart';
 
 import '../app_icons.dart';
@@ -243,29 +244,45 @@ class _CanvasState extends State<_Canvas> {
           children: [
             AppTopBar(
               title: book.name,
-              left: AppIconButton(
-                icon: const Icon(AppIcons.arrowLeft, size: 18),
-                backgroundColor: Colors.transparent,
-                foregroundColor: AppColors.textPrimary,
-                onPressed: () => AppNav.pop(context),
-                semanticLabel: '返回上一页',
-              ),
-              right: Builder(
-                builder: (anchorContext) => AppIconButton(
-                  icon: _exporting || _sharing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(AppIcons.ellipsis, size: 16),
-                  backgroundColor: AppColors.indigo50,
-                  foregroundColor: AppColors.indigo700,
-                  onPressed: _exporting || _sharing
-                      ? null
-                      : () => _showActions(book, anchorContext),
-                  semanticLabel: _exporting ? '正在导出 PDF' : '账簿导入导出',
-                ),
+              left: AppBackButton(onPressed: () => AppNav.pop(context)),
+              right: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIconButton(
+                    icon: const Icon(AppIcons.pen, size: 14),
+                    backgroundColor: context.appColors.surfaceSubtle,
+                    foregroundColor: context.appColors.textSecondary,
+                    onPressed: _exporting || _sharing
+                        ? null
+                        : () async {
+                            await AppNav.push<bool>(
+                              context,
+                              AccountBookEditPage(bookId: bookId),
+                            );
+                          },
+                    radius: 12,
+                    semanticLabel: '编辑账簿',
+                  ),
+                  const SizedBox(width: 4),
+                  Builder(
+                    builder: (anchorContext) => AppIconButton(
+                      icon: _exporting || _sharing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(AppIcons.ellipsis, size: 16),
+                      backgroundColor: context.appColors.surfaceSubtle,
+                      foregroundColor: context.appColors.textSecondary,
+                      onPressed: _exporting || _sharing
+                          ? null
+                          : () => _showActions(book, anchorContext),
+                      radius: 12,
+                      semanticLabel: _exporting ? '正在导出 PDF' : '账簿导入导出',
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -275,9 +292,12 @@ class _CanvasState extends State<_Canvas> {
                   final rows =
                       rowsSnapshot.data ?? const <GiftRecordWithPerson>[];
                   var income = 0;
+                  var expense = 0;
                   for (final row in rows) {
                     if (row.record.direction == '收入') {
                       income += row.record.amountCent;
+                    } else {
+                      expense += row.record.amountCent;
                     }
                   }
                   final count = rows.length;
@@ -287,6 +307,7 @@ class _CanvasState extends State<_Canvas> {
                     children: [
                       _OverviewCard(
                         incomeCent: income,
+                        expenseCent: expense,
                         recordCount: count,
                         bookTime: book.bookTime,
                       ),
@@ -331,11 +352,13 @@ class _CanvasState extends State<_Canvas> {
 class _OverviewCard extends StatelessWidget {
   const _OverviewCard({
     required this.incomeCent,
+    required this.expenseCent,
     required this.recordCount,
     required this.bookTime,
   });
 
   final int incomeCent;
+  final int expenseCent;
   final int recordCount;
   final int bookTime;
 
@@ -357,7 +380,15 @@ class _OverviewCard extends StatelessWidget {
                 child: _MetricItem(
                   title: '总收入',
                   value: (incomeCent / 100).toStringAsFixed(2),
-                  color: AppColors.red600,
+                  color: colors.stateSuccess,
+                ),
+              ),
+              Container(width: 1, height: 44, color: colors.borderDivider),
+              Expanded(
+                child: _MetricItem(
+                  title: '总支出',
+                  value: (expenseCent / 100).toStringAsFixed(2),
+                  color: colors.stateDanger,
                 ),
               ),
               Container(width: 1, height: 44, color: colors.borderDivider),
@@ -365,7 +396,7 @@ class _OverviewCard extends StatelessWidget {
                 child: _MetricItem(
                   title: '记录数量',
                   value: '$recordCount 笔',
-                  color: AppColors.textPrimary,
+                  color: colors.textPrimary,
                 ),
               ),
             ],
@@ -380,7 +411,7 @@ class _OverviewCard extends StatelessWidget {
               style: AppTypography.base(
                 fontSize: 12,
                 fontWeight: AppTypography.regular,
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -405,69 +436,99 @@ class _MetricItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          title,
-          style: AppTypography.base(
-            fontSize: 12,
-            fontWeight: AppTypography.regular,
-            color: AppColors.textTertiary,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        children: [
+          Text(
+            title,
+            style: AppTypography.base(
+              fontSize: 12,
+              fontWeight: AppTypography.regular,
+              color: AppColors.textTertiary,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          value,
-          style: AppTypography.base(
-            fontSize: 18,
-            fontWeight: AppTypography.bold,
-            color: color,
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: AppTypography.base(
+                fontSize: 18,
+                fontWeight: AppTypography.bold,
+                color: color,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class _RecordsSection extends StatelessWidget {
+class _RecordsSection extends StatefulWidget {
   const _RecordsSection({required this.rows});
 
   final List<GiftRecordWithPerson> rows;
 
   @override
+  State<_RecordsSection> createState() => _RecordsSectionState();
+}
+
+class _RecordsSectionState extends State<_RecordsSection> {
+  static const int _pageSize = 50;
+  int _visible = _pageSize;
+
+  @override
+  void didUpdateWidget(covariant _RecordsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.rows.length < _visible) {
+      _visible = _pageSize;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final rows = widget.rows;
     if (rows.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: context.appColors.surfaceCard,
-          borderRadius: AppRadii.br2xl,
-          boxShadow: AppShadows.sm,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '暂无记录',
-          style: AppTypography.base(
-            fontSize: 14,
-            fontWeight: AppTypography.regular,
-            color: AppColors.textSecondary,
-          ),
+      return AppCard(
+        padding: EdgeInsets.zero,
+        child: AppEmptyState(
+          compact: true,
+          icon: AppIcons.bookOpen,
+          title: '暂无记录',
+          message: '点击上方「新增记录」开始记账',
         ),
       );
     }
 
+    final showCount = rows.length < _visible ? rows.length : _visible;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(
-            '收礼记录',
-            style: AppTypography.base(
-              fontSize: 14,
-              fontWeight: AppTypography.bold,
-              color: AppColors.textSecondary,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '收支记录',
+                  style: AppTypography.base(
+                    fontSize: 14,
+                    fontWeight: AppTypography.bold,
+                    color: context.appColors.textSecondary,
+                  ),
+                ),
+              ),
+              Text(
+                '共 ${rows.length} 笔',
+                style: AppTypography.base(
+                  fontSize: 12,
+                  fontWeight: AppTypography.regular,
+                  color: context.appColors.textTertiary,
+                ),
+              ),
+            ],
           ),
         ),
         Container(
@@ -478,7 +539,7 @@ class _RecordsSection extends StatelessWidget {
           ),
           child: Column(
             children: [
-              for (var i = 0; i < rows.length; i++)
+              for (var i = 0; i < showCount; i++)
                 RecordListRow(
                   avatarUrl: rows[i].person.avatarUri,
                   name: rows[i].person.name,
@@ -490,10 +551,28 @@ class _RecordsSection extends StatelessWidget {
                   occurredAt: DateTime.fromMillisecondsSinceEpoch(
                     rows[i].record.occurredAt,
                   ),
-                  borderBottom: i != rows.length - 1,
+                  borderBottom: i != showCount - 1,
                   onTap: () => AppNav.push(
                     context,
                     RecordDetailPage(recordId: rows[i].record.recordId),
+                  ),
+                ),
+              if (showCount < rows.length)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: AppButton(
+                      label: '显示更多（剩余 ${rows.length - showCount} 条）',
+                      background: context.appColors.surfaceCard,
+                      border: Border.all(
+                        color: context.appColors.borderDefault,
+                      ),
+                      onPressed: () => setState(() => _visible += _pageSize),
+                    ),
                   ),
                 ),
             ],
@@ -570,27 +649,39 @@ class _AttachmentRow extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  top: 6,
-                  right: 6,
+                  top: 0,
+                  right: 0,
                   child: Semantics(
                     button: true,
                     label: '删除附件',
                     hint: path,
+                    onTap: () => onDelete(path),
                     child: ExcludeSemantics(
-                      child: PressableScale(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () => onDelete(path),
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: AppColors.scrimBlack30,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            AppIcons.x,
-                            size: 13,
-                            color: AppColors.white,
+                        child: SizedBox(
+                          width: AppTokens.tapTargetMin,
+                          height: AppTokens.tapTargetMin,
+                          child: Align(
+                            alignment: Alignment.topRight,
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.scrimBlack30,
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  AppIcons.x,
+                                  size: 13,
+                                  color: AppColors.white,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),

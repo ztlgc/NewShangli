@@ -47,6 +47,7 @@ class _DataImportPageState extends State<DataImportPage> {
   String? _controlHint;
   String? _error;
   String? _jobId;
+  String? _targetBookName;
   String? _logPath;
   String _logTail = '';
   int _logRequest = 0;
@@ -79,6 +80,18 @@ class _DataImportPageState extends State<DataImportPage> {
     _bookId = widget.initialBookId == null
         ? DefaultBookService().ensureDefaultBookId(db)
         : Future.value(widget.initialBookId!);
+    unawaited(_resolveTargetBook(db));
+  }
+
+  Future<void> _resolveTargetBook(AppDatabase db) async {
+    try {
+      final id = await _bookId;
+      final book = await db.accountBooksDao.findById(id);
+      if (!mounted) return;
+      setState(() => _targetBookName = book?.name);
+    } catch (_) {
+      // 目标账簿信息仅用于展示，读取失败不阻断导入。
+    }
   }
 
   @override
@@ -469,18 +482,34 @@ class _DataImportPageState extends State<DataImportPage> {
           ),
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return const Center(child: Text('历史读取失败，请重新打开'));
+              return const AppEmptyState(
+                icon: AppIcons.triangleAlert,
+                title: '历史读取失败',
+                message: '请关闭后重新打开导入历史',
+              );
             }
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
             final jobs = snapshot.data!;
-            if (jobs.isEmpty) return const Center(child: Text('暂无导入历史'));
+            if (jobs.isEmpty) {
+              return const AppEmptyState(
+                compact: true,
+                icon: AppIcons.history,
+                title: '暂无导入历史',
+                message: '开始导入后会在这里保留处理记录',
+              );
+            }
             return ListView.builder(
               itemCount: jobs.length,
               itemBuilder: (context, index) {
                 final job = jobs[index];
                 final status = _savedStatus(job);
+                final resumable = [
+                  DataImportStatus.paused,
+                  DataImportStatus.failed,
+                  DataImportStatus.pending,
+                ].contains(status);
                 return AppPressableRow(
                   onTap: () => Navigator.of(context).pop(job),
                   child: Row(
@@ -507,16 +536,21 @@ class _DataImportPageState extends State<DataImportPage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      transferText(
-                        context,
-                        [
-                              DataImportStatus.paused,
-                              DataImportStatus.failed,
-                              DataImportStatus.pending,
-                            ].contains(status)
-                            ? '继续'
-                            : '查看',
-                        12,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.appColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: transferText(
+                          context,
+                          resumable ? '继续' : '查看',
+                          12,
+                          color: context.appColors.textSecondary,
+                        ),
                       ),
                     ],
                   ),
@@ -602,12 +636,7 @@ class _DataImportPageState extends State<DataImportPage> {
           children: [
             AppTopBar(
               title: '数据导入',
-              left: AppIconButton(
-                size: 44,
-                backgroundColor: Colors.transparent,
-                icon: const Icon(AppIcons.arrowLeft, size: 18),
-                onPressed: () => unawaited(_leave()),
-              ),
+              left: AppBackButton(onPressed: () => unawaited(_leave())),
               right: SizedBox(
                 height: 44,
                 child: FButton.raw(
@@ -646,6 +675,27 @@ class _DataImportPageState extends State<DataImportPage> {
                             : (anchorContext) =>
                                   unawaited(_template(anchorContext)),
                       ),
+                      if (_targetBookName != null) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Icon(
+                              AppIcons.bookOpen,
+                              size: 14,
+                              color: context.appColors.textTertiary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: transferText(
+                                context,
+                                '导入到账簿：$_targetBookName',
+                                12,
+                                color: context.appColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 16),
                         TransferMessage(message: _error!, error: true),

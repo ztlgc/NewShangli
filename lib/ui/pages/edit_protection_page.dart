@@ -83,35 +83,13 @@ class _CanvasState extends State<_Canvas> {
   }
 
   Widget _buildLoadFailed() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '编辑保护设置加载失败',
-            style: AppTypography.base(
-              fontSize: 14,
-              fontWeight: AppTypography.medium,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _retry,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                '重试',
-                style: AppTypography.base(
-                  fontSize: 14,
-                  fontWeight: AppTypography.medium,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-        ],
+    return AppEmptyState(
+      icon: AppIcons.triangleAlert,
+      title: '编辑保护设置加载失败',
+      message: '请检查后重试',
+      action: SizedBox(
+        width: 140,
+        child: AppSecondaryButton(label: '重试', onTap: _retry),
       ),
     );
   }
@@ -185,8 +163,11 @@ class _CanvasState extends State<_Canvas> {
           obscureText: true,
         ),
       ],
+      validator: (values) =>
+          (values['password'] ?? '').trim().isEmpty ? '请输入编辑密码' : null,
     );
-    final v = (input?['password'] ?? '').trim();
+    if (input == null) return false;
+    final v = (input['password'] ?? '').trim();
     if (v.isEmpty) return false;
     final ok = await _service.verifyPassword(v);
     if (!ok && mounted) {
@@ -215,22 +196,16 @@ class _CanvasState extends State<_Canvas> {
           obscureText: true,
         ),
       ],
+      validator: (values) {
+        final s1 = (values['p1'] ?? '').trim();
+        final s2 = (values['p2'] ?? '').trim();
+        if (s1.length < 4) return '密码至少 4 位';
+        if (s1 != s2) return '两次输入不一致';
+        return null;
+      },
     );
-    final s1 = (result?['p1'] ?? '').trim();
-    final s2 = (result?['p2'] ?? '').trim();
     if (result == null) return false;
-    if (s1.length < 4) {
-      if (mounted) {
-        AppNotifier.warning(context, '密码至少 4 位');
-      }
-      return false;
-    }
-    if (s1 != s2) {
-      if (mounted) {
-        AppNotifier.warning(context, '两次输入不一致');
-      }
-      return false;
-    }
+    final s1 = (result['p1'] ?? '').trim();
     await _service.setPassword(newPassword: s1, enabled: enabled);
     return true;
   }
@@ -241,10 +216,7 @@ class _CanvasState extends State<_Canvas> {
       children: [
         AppTopBar(
           title: '编辑保护',
-          left: AppIconButton(
-            icon: const Icon(AppIcons.arrowLeft, size: 18),
-            backgroundColor: Colors.transparent,
-            foregroundColor: AppColors.textPrimary,
+          left: AppBackButton(
             onPressed: _busy ? null : () => AppNav.pop(context),
           ),
         ),
@@ -284,6 +256,7 @@ class _CanvasState extends State<_Canvas> {
                         children: [
                           AppPressableRow(
                             onTap: _busy ? null : _changePassword,
+                            borderBottom: _config.enabled,
                             child: Row(
                               children: [
                                 Expanded(
@@ -292,42 +265,42 @@ class _CanvasState extends State<_Canvas> {
                                     style: AppTypography.base(
                                       fontSize: 14,
                                       fontWeight: AppTypography.medium,
-                                      color: AppColors.textPrimary,
+                                      color: context.appColors.textPrimary,
                                     ),
                                   ),
                                 ),
-                                const Icon(
+                                Icon(
                                   AppIcons.chevronRight,
                                   size: 18,
-                                  color: AppColors.gray300,
+                                  color: context.appColors.textMuted,
                                 ),
                               ],
                             ),
                           ),
-                          const AppDivider(color: AppColors.borderDivider),
-                          AppPressableRow(
-                            onTap: _busy ? null : () => _toggleEnabled(false),
-                            borderBottom: false,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '关闭编辑保护',
-                                    style: AppTypography.base(
-                                      fontSize: 14,
-                                      fontWeight: AppTypography.medium,
-                                      color: AppColors.red500,
+                          if (_config.enabled)
+                            AppPressableRow(
+                              onTap: _busy ? null : () => _toggleEnabled(false),
+                              borderBottom: false,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '关闭编辑保护',
+                                      style: AppTypography.base(
+                                        fontSize: 14,
+                                        fontWeight: AppTypography.medium,
+                                        color: context.appColors.stateDanger,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const Icon(
-                                  AppIcons.chevronRight,
-                                  size: 18,
-                                  color: AppColors.gray300,
-                                ),
-                              ],
+                                  Icon(
+                                    AppIcons.chevronRight,
+                                    size: 18,
+                                    color: context.appColors.textMuted,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -335,12 +308,15 @@ class _CanvasState extends State<_Canvas> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Text(
-                        '开启后，已保存的账簿/联系人/记录修改与删除需要输入密码；新增账簿/联系人/记录、新增附件与首次设置头像不需要密码。修改已保存内容的备注仍需密码。',
+                        '开启后：\n'
+                        '• 修改或删除已保存的账簿、联系人、记录需要输入密码\n'
+                        '• 修改已保存内容的备注同样需要密码\n'
+                        '• 新增账簿、联系人、记录，以及新增附件与首次设置头像不需要密码',
                         style: AppTypography.base(
                           fontSize: 12,
                           fontWeight: AppTypography.regular,
-                          color: AppColors.textMuted,
-                          height: 1.4,
+                          color: context.appColors.textMuted,
+                          height: 1.5,
                         ),
                       ),
                     ),

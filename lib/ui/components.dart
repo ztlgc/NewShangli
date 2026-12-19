@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'app_tokens.dart';
 import 'app_forui_theme.dart';
 import 'forui_search_field.dart';
+import 'ui_kit.dart';
 
 class AppCard extends StatelessWidget {
   const AppCard({
@@ -190,6 +191,138 @@ class AppPill extends StatelessWidget {
           padding: padding,
         ),
         child: Text(label),
+      ),
+    );
+  }
+}
+
+/// 分组小标题，用于设置/表单二级页面各区块的 overline 标题。
+class AppSectionTitle extends StatelessWidget {
+  const AppSectionTitle(this.title, {super.key, this.padding});
+
+  final String title;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding ?? const EdgeInsets.only(left: 4),
+      child: Text(
+        title,
+        style: AppTypography.base(
+          fontSize: 12,
+          fontWeight: AppTypography.bold,
+          color: AppColors.textTertiary,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+  }
+}
+
+/// 统一的空状态视图：图标 + 标题 + 说明 + 可选操作。
+class AppEmptyState extends StatelessWidget {
+  const AppEmptyState({
+    super.key,
+    required this.title,
+    this.icon,
+    this.message,
+    this.action,
+    this.compact = false,
+  });
+
+  final String title;
+  final String? message;
+  final IconData? icon;
+  final Widget? action;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 24 : 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: compact ? 24 : 28, color: colors.textTertiary),
+              SizedBox(height: compact ? 12 : 16),
+            ],
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: AppTypography.base(
+                fontSize: compact ? 14 : 16,
+                fontWeight: compact
+                    ? AppTypography.medium
+                    : AppTypography.semibold,
+                color: colors.textPrimary,
+              ),
+            ),
+            if (message != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: AppTypography.base(
+                  fontSize: 13,
+                  fontWeight: AppTypography.regular,
+                  color: colors.textTertiary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+            if (action != null) ...[const SizedBox(height: 16), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 危险操作按钮（删除账簿、删除事由等），白底描边卡片样式。
+class AppDangerButton extends StatelessWidget {
+  const AppDangerButton({
+    super.key,
+    required this.label,
+    this.onTap,
+    this.busyLabel,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final String? busyLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final enabled = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      child: PressableScale(
+        onTap: onTap,
+        child: Container(
+          height: AppTokens.tapTargetMin,
+          decoration: BoxDecoration(
+            color: colors.surfaceCard,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.borderSubtle, width: 1),
+            boxShadow: AppShadows.sm,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            enabled ? label : (busyLabel ?? label),
+            style: AppTypography.base(
+              fontSize: 14,
+              fontWeight: AppTypography.medium,
+              color: enabled ? colors.stateDangerStrong : colors.textMuted,
+            ),
+          ),
+        ),
       ),
     );
   }

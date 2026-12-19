@@ -4,6 +4,7 @@ import '../../import/data_import_service.dart';
 import '../../import/import_value_codec.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' as services;
 import 'package:forui/forui.dart';
 
 import '../app_database_scope.dart';
@@ -54,135 +55,165 @@ class _AccountBookDataImportPageState extends State<AccountBookDataImportPage> {
         children: [
           AppTopBar(
             title: '账簿数据导入',
-            left: AppIconButton(
-              icon: const Icon(AppIcons.arrowLeft, size: 16),
-              backgroundColor: AppColors.indigo50,
-              foregroundColor: AppColors.indigo700,
-              onPressed: () => AppNav.pop(context),
-            ),
+            left: AppBackButton(onPressed: () => AppNav.pop(context)),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-              children: [
-                Container(
-                  padding: AppLayout.pagePadding,
-                  decoration: BoxDecoration(
-                    color: context.appColors.surfaceCard,
-                    borderRadius: AppRadii.br2xl,
-                    boxShadow: AppShadows.sm,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppColors.orange100,
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(12),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                  children: [
+                    Container(
+                      padding: AppLayout.pagePadding,
+                      decoration: BoxDecoration(
+                        color: context.appColors.surfaceCard,
+                        borderRadius: AppRadii.br2xl,
+                        boxShadow: AppShadows.sm,
+                      ),
+                      child: Builder(
+                        builder: (context) {
+                          final colors = context.appColors;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: colors.softFor(
+                                        AppColors.orange100,
+                                      ),
+                                      borderRadius: const BorderRadius.all(
+                                        Radius.circular(12),
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Icon(
+                                      AppIcons.clipboardPaste,
+                                      size: 20,
+                                      color: colors.foregroundFor(
+                                        AppColors.orange600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      '粘贴您的账簿数据',
+                                      style: AppTypography.base(
+                                        fontSize: 18,
+                                        fontWeight: AppTypography.bold,
+                                        color: colors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              AppIcons.clipboardPaste,
-                              size: 20,
-                              color: AppColors.orange600,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              '粘贴您的账簿数据',
-                              style: AppTypography.base(
-                                fontSize: 20,
-                                fontWeight: AppTypography.bold,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '请将备份文本、礼金清单或账目明细粘贴到下方输入框，系统会解析姓名与金额并做重复检查。',
-                        style: AppTypography.base(
-                          fontSize: 14,
-                          fontWeight: AppTypography.regular,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        '账簿文本数据',
-                        style: AppTypography.base(
-                          fontSize: 12,
-                          fontWeight: AppTypography.semibold,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      FTextField(
-                        control: FTextFieldControl.managed(
-                          controller: _textCtrl,
-                        ),
-                        minLines: 12,
-                        maxLines: 16,
-                        hint: '例如：\n王小明 500元\n李华, 800 (同事)\n赵大宝 1000',
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.orange100.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.orange100),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              AppIcons.info,
-                              size: 14,
-                              color: AppColors.orange600,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '导入前请确认姓名与金额清晰。解析后将自动写入当前账簿：${widget.bookName}。',
+                              const SizedBox(height: 10),
+                              Text(
+                                '请将备份文本、礼金清单或账目明细粘贴到下方输入框，系统会解析姓名与金额并做重复检查。',
                                 style: AppTypography.base(
-                                  fontSize: 12,
+                                  fontSize: 14,
                                   fontWeight: AppTypography.regular,
-                                  color: AppColors.textSecondary,
+                                  color: colors.textSecondary,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '账簿文本数据',
+                                      style: AppTypography.base(
+                                        fontSize: 12,
+                                        fontWeight: AppTypography.semibold,
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: _submitting
+                                        ? null
+                                        : _pasteFromClipboard,
+                                    icon: const Icon(
+                                      AppIcons.clipboardPaste,
+                                      size: 14,
+                                    ),
+                                    label: const Text('粘贴'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              FTextField(
+                                control: FTextFieldControl.managed(
+                                  controller: _textCtrl,
+                                ),
+                                minLines: 12,
+                                maxLines: 16,
+                                hint: '例如：\n王小明 500元\n李华, 800 (同事)\n赵大宝 1000',
+                              ),
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: colors.stateWarningSoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: colors.stateWarning.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      AppIcons.info,
+                                      size: 14,
+                                      color: colors.stateWarning,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '导入前请确认姓名与金额清晰。解析后将自动写入当前账簿：${widget.bookName}。',
+                                        style: AppTypography.base(
+                                          fontSize: 12,
+                                          fontWeight: AppTypography.regular,
+                                          color: colors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                width: double.infinity,
+                                child: AppPrimaryButton(
+                                  label: _submitting ? '导入中...' : '立即解析并导入',
+                                  onTap: _submitting ? null : _handleImport,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: AppSecondaryButton(
+                                  label: '查看支持的格式范例',
+                                  onTap: _showExamples,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: AppPrimaryButton(
-                          label: _submitting ? '导入中...' : '立即解析并导入',
-                          onTap: _submitting ? null : _handleImport,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: AppSecondaryButton(
-                          label: '查看支持的格式范例',
-                          onTap: _showExamples,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -202,6 +233,24 @@ class _AccountBookDataImportPageState extends State<AccountBookDataImportPage> {
           '4) 王芳 666 (同学)\n'
           '5) 刘强,1200（客户）',
     );
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    try {
+      final data = await services.Clipboard.getData(
+        services.Clipboard.kTextPlain,
+      );
+      final text = data?.text ?? '';
+      if (!mounted) return;
+      if (text.trim().isEmpty) {
+        _toast('剪贴板为空');
+        return;
+      }
+      _textCtrl.text = text;
+      _textCtrl.selection = TextSelection.collapsed(offset: text.length);
+    } catch (_) {
+      if (mounted) _toast('无法读取剪贴板');
+    }
   }
 
   Future<void> _handleImport() async {

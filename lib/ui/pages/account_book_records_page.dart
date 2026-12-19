@@ -140,6 +140,7 @@ class _RecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = record.direction != '支出';
+    final colors = context.appColors;
     final amountText = _formatAmountCent(record.amountCent);
     final timeText = _formatDateTime(
       DateTime.fromMillisecondsSinceEpoch(record.occurredAt),
@@ -168,14 +169,18 @@ class _RecordCard extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: isIncome ? AppColors.indigo50 : AppColors.orange50,
+                  color: colors.softFor(
+                    isIncome ? AppColors.indigo50 : AppColors.orange50,
+                  ),
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   isIncome ? AppIcons.arrowDown : AppIcons.arrowUp,
                   size: 16,
-                  color: isIncome ? AppColors.indigo700 : AppColors.orange600,
+                  color: colors.foregroundFor(
+                    isIncome ? AppColors.indigo700 : AppColors.orange600,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -214,9 +219,9 @@ class _RecordCard extends StatelessWidget {
                     style: AppTypography.base(
                       fontSize: 16,
                       fontWeight: AppTypography.bold,
-                      color: isIncome
-                          ? AppColors.indigo700
-                          : AppColors.orange600,
+                      color: colors.foregroundFor(
+                        isIncome ? AppColors.indigo700 : AppColors.orange600,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),

@@ -66,7 +66,7 @@ void main() {
       '好友',
     );
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byIcon(FLucideIcons.chevronLeft));
+    await tester.tap(find.byIcon(FLucideIcons.arrowLeft));
     await tester.pumpAndSettle();
     expect(find.text('好友'), findsOneWidget);
     expect(find.text('1 位联系人'), findsOneWidget);

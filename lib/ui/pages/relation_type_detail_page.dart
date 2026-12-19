@@ -13,10 +13,16 @@ import 'person_detail_page.dart';
 import '../app_icons.dart';
 
 class RelationTypeDetailPage extends StatelessWidget {
-  const RelationTypeDetailPage({super.key, required this.type, this.onEdit});
+  const RelationTypeDetailPage({
+    super.key,
+    required this.type,
+    this.onEdit,
+    this.onDelete,
+  });
 
   final RelationType type;
   final Future<void> Function(RelationType type)? onEdit;
+  final Future<bool> Function()? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -42,13 +48,7 @@ class RelationTypeDetailPage extends StatelessWidget {
         children: [
           AppTopBar(
             title: type.name,
-            left: AppIconButton(
-              icon: const Icon(AppIcons.chevronLeft, size: 14),
-              backgroundColor: AppColors.gray100,
-              foregroundColor: AppColors.textSecondary,
-              onPressed: () => AppNav.pop(context),
-              radius: 12,
-            ),
+            left: AppBackButton(onPressed: () => AppNav.pop(context)),
             right: onEdit == null
                 ? null
                 : AppIconButton(
@@ -57,6 +57,7 @@ class RelationTypeDetailPage extends StatelessWidget {
                     foregroundColor: AppColors.textSecondary,
                     onPressed: () => onEdit!(type),
                     radius: 12,
+                    semanticLabel: '编辑关系类型',
                   ),
           ),
           Expanded(
@@ -72,12 +73,15 @@ class RelationTypeDetailPage extends StatelessWidget {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (contacts.isEmpty) {
-                  return _EmptyTypeContacts(typeName: type.name);
+                  return _EmptyTypeContacts(
+                    typeName: type.name,
+                    onDelete: onDelete,
+                  );
                 }
                 return ListView.builder(
                   physics: const BouncingScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
-                  itemCount: contacts.length + 1,
+                  itemCount: contacts.length + 2,
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       return Padding(
@@ -93,10 +97,25 @@ class RelationTypeDetailPage extends StatelessWidget {
                         ),
                       );
                     }
+                    if (index == contacts.length + 1) {
+                      if (onDelete == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                        child: _DeleteTypeButton(
+                          onTap: () async {
+                            final deleted = await onDelete!();
+                            if (deleted && context.mounted) AppNav.pop(context);
+                          },
+                        ),
+                      );
+                    }
                     final contact = contacts[index - 1];
-                    return _TypeContactRow(
-                      person: contact,
-                      borderBottom: index != contacts.length,
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _TypeContactRow(
+                        person: contact,
+                        borderBottom: index != contacts.length,
+                      ),
                     );
                   },
                 );
@@ -119,9 +138,10 @@ class RelationTypeDetailPage extends StatelessWidget {
 }
 
 class _EmptyTypeContacts extends StatelessWidget {
-  const _EmptyTypeContacts({required this.typeName});
+  const _EmptyTypeContacts({required this.typeName, this.onDelete});
 
   final String typeName;
+  final Future<bool> Function()? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -130,22 +150,35 @@ class _EmptyTypeContacts extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
         AppCard(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                '暂无$typeName联系人',
-                style: AppTypography.base(
-                  fontSize: 14,
-                  fontWeight: AppTypography.medium,
-                  color: context.appColors.textMuted,
-                ),
-              ),
-            ),
+          child: AppEmptyState(
+            compact: true,
+            icon: AppIcons.usersRound,
+            title: '暂无$typeName联系人',
+            message: '为该类型添加联系人后会显示在这里',
           ),
         ),
+        if (onDelete != null) ...[
+          const SizedBox(height: 24),
+          _DeleteTypeButton(
+            onTap: () async {
+              final deleted = await onDelete!();
+              if (deleted && context.mounted) AppNav.pop(context);
+            },
+          ),
+        ],
       ],
     );
+  }
+}
+
+class _DeleteTypeButton extends StatelessWidget {
+  const _DeleteTypeButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppDangerButton(label: '删除关系类型', onTap: onTap);
   }
 }
 

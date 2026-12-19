@@ -107,19 +107,15 @@ class _CanvasState extends State<_Canvas> {
       children: [
         AppTopBar(
           title: '数据备份',
-          left: AppIconButton(
-            icon: const Icon(AppIcons.arrowLeft, size: 18),
-            backgroundColor: Colors.transparent,
-            foregroundColor: AppColors.textPrimary,
+          left: AppBackButton(
             onPressed: _busy ? null : () => AppNav.pop(context),
-            semanticLabel: '返回上一页',
           ),
         ),
         Expanded(
           child: ListView(
             padding: AppLayout.pagePadding,
             children: [
-              const _Overline(title: '状态摘要'),
+              const AppSectionTitle('状态摘要'),
               const SizedBox(height: 12),
               _BackupStatusSummaryCard(
                 cloudLast: _cloudLast,
@@ -132,7 +128,7 @@ class _CanvasState extends State<_Canvas> {
                 localRunningText: _localRunningText,
               ),
               const SizedBox(height: AppLayout.sectionGap),
-              const _Overline(title: 'WebDAV备份'),
+              const AppSectionTitle('WebDAV备份'),
               const SizedBox(height: 12),
               _DriveExtraConfigCard(
                 loading: _loading,
@@ -148,7 +144,7 @@ class _CanvasState extends State<_Canvas> {
                 onOpenWebDavConfig: _busy ? null : _openWebDavConfigDialog,
               ),
               const SizedBox(height: AppLayout.sectionGap),
-              const _Overline(title: '本地备份'),
+              const AppSectionTitle('本地备份'),
               const SizedBox(height: 12),
               _LocalBackupSectionCard(
                 resolvedPath:
@@ -166,7 +162,7 @@ class _CanvasState extends State<_Canvas> {
                 onImport: _busy ? null : _pickLocalBackupZip,
               ),
               const SizedBox(height: AppLayout.sectionGap),
-              const _Overline(title: '历史记录'),
+              const AppSectionTitle('历史记录'),
               const SizedBox(height: 12),
               _BackupHistoryCard(
                 history: _history,
@@ -601,6 +597,9 @@ class _CanvasState extends State<_Canvas> {
             child: _WebDavConfigDialog(
               config: _config,
               saving: _busy,
+              testing: _testing,
+              persisting: _saving,
+              onClose: () => Navigator.of(dialogContext).pop(),
               onChangedBaseUrl: (v) =>
                   _setConfig(_config.copyWith(webDavBaseUrl: v)),
               onChangedUsername: (v) =>
@@ -970,25 +969,26 @@ class _DriveExtraConfigCard extends StatelessWidget {
           _OptionRow(
             title: '自动备份',
             subtitle: '尚未提供后台定时备份，请使用立即备份',
-            trailing: _Toggle(
-              value: false,
-              onChanged: null,
-              semanticLabel: '自动备份',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AppPill(
+                  label: '暂未开放',
+                  background: AppColors.gray100,
+                  foreground: AppColors.textTertiary,
+                ),
+                const SizedBox(width: 8),
+                _Toggle(value: false, onChanged: null, semanticLabel: '自动备份'),
+              ],
             ),
           ),
           const AppDivider(color: AppColors.borderDivider),
           _OptionRow(
             title: '备份频率',
-            subtitle: backupFrequencyLabel(config.backupFrequency),
-            trailing: const Icon(
-              AppIcons.chevronRight,
-              size: 10,
-              color: AppColors.gray300,
-            ),
+            subtitle:
+                '后台定时备份开放后生效（当前：${backupFrequencyLabel(config.backupFrequency)}）',
+            trailing: const SizedBox.shrink(),
             onTap: null,
-            semanticLabel: '备份频率',
-            semanticValue: backupFrequencyLabel(config.backupFrequency),
-            semanticHint: '打开备份频率选择',
           ),
           const AppDivider(color: AppColors.borderDivider),
           _OptionRow(
@@ -1181,6 +1181,10 @@ class _BackupStatusSummaryCard extends StatelessWidget {
                 ? '最近失败：无'
                 : '最近失败：${_formatBackupTime(localFailure!.at)} • ${localFailure!.message}',
           ),
+          if (cloudRunning || localRunning) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(minHeight: 3),
+          ],
         ],
       ),
     );
@@ -1323,12 +1327,17 @@ class _BackupInfoLine extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            value,
-            style: AppTypography.base(
-              fontSize: 12,
-              fontWeight: AppTypography.regular,
-              color: AppColors.textSecondary,
+          child: Tooltip(
+            message: value,
+            child: Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.base(
+                fontSize: 12,
+                fontWeight: AppTypography.regular,
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
         ),
@@ -1341,6 +1350,9 @@ class _WebDavConfigDialog extends StatefulWidget {
   const _WebDavConfigDialog({
     required this.config,
     required this.saving,
+    required this.testing,
+    required this.persisting,
+    required this.onClose,
     required this.onChangedBaseUrl,
     required this.onChangedUsername,
     required this.onChangedPassword,
@@ -1351,6 +1363,9 @@ class _WebDavConfigDialog extends StatefulWidget {
 
   final BackupConfig config;
   final bool saving;
+  final bool testing;
+  final bool persisting;
+  final VoidCallback onClose;
   final ValueChanged<String> onChangedBaseUrl;
   final ValueChanged<String> onChangedUsername;
   final ValueChanged<String> onChangedPassword;
@@ -1403,6 +1418,39 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: context.appColors.borderDivider,
+                      width: 1,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'WebDAV 配置',
+                        style: AppTypography.base(
+                          fontSize: 16,
+                          fontWeight: AppTypography.bold,
+                          color: context.appColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    AppIconButton(
+                      icon: const Icon(AppIcons.x, size: 14),
+                      backgroundColor: context.appColors.surfaceSubtle,
+                      foregroundColor: context.appColors.textSecondary,
+                      onPressed: saving ? null : widget.onClose,
+                      radius: 12,
+                      semanticLabel: '关闭',
+                    ),
+                  ],
+                ),
+              ),
               _InputRow(
                 title: '服务器地址',
                 hintText: '例如：https://example.com/remote.php/dav/files/user/',
@@ -1447,7 +1495,7 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Text(
-                        '提示：启用后需至少填写地址、用户名、密码',
+                        '提示：备份前需至少填写地址、用户名、密码',
                         style: AppTypography.base(
                           fontSize: 12,
                           fontWeight: AppTypography.regular,
@@ -1459,7 +1507,7 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
                       children: [
                         Expanded(
                           child: AppSecondaryButton(
-                            label: saving ? '测试中' : '测试连接',
+                            label: widget.testing ? '测试中' : '测试连接',
                             onTap: widget.onTest,
                             semanticLabel: '测试 WebDAV 连接',
                           ),
@@ -1467,7 +1515,7 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: AppPrimaryButton(
-                            label: saving ? '保存中' : '保存配置',
+                            label: widget.persisting ? '保存中' : '保存配置',
                             onTap: widget.onSave,
                             semanticLabel: '保存 WebDAV 配置',
                           ),
@@ -1514,9 +1562,9 @@ class _InputRow extends StatelessWidget {
           Text(
             title,
             style: AppTypography.base(
-              fontSize: 14,
-              fontWeight: AppTypography.medium,
-              color: AppColors.textPrimary,
+              fontSize: 12,
+              fontWeight: AppTypography.regular,
+              color: AppColors.textTertiary,
             ),
           ),
           const SizedBox(height: 8),
@@ -1576,8 +1624,9 @@ class _BackupHistoryItem extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: context.appColors.surfaceSubtle,
+              color: context.appColors.surfaceCard,
               borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: context.appColors.borderSubtle),
             ),
             alignment: Alignment.center,
             child: Icon(
@@ -1631,23 +1680,36 @@ class _BackupHistoryItem extends StatelessWidget {
             // 让读屏和自动化测试都能稳定获取可操作信息。
             child: ExcludeSemantics(
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: handleRestore,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: AppTokens.tapTargetMin,
+                    minHeight: AppTokens.tapTargetMin,
                   ),
-                  decoration: BoxDecoration(
-                    color: context.appColors.surfaceCard,
-                    borderRadius: BorderRadius.circular(9999),
-                    border: Border.all(color: context.appColors.borderDefault),
-                  ),
-                  child: Text(
-                    '恢复',
-                    style: AppTypography.base(
-                      fontSize: 12,
-                      fontWeight: AppTypography.medium,
-                      color: AppColors.textSecondary,
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.appColors.surfaceCard,
+                        borderRadius: BorderRadius.circular(9999),
+                        border: Border.all(
+                          color: context.appColors.borderDefault,
+                        ),
+                      ),
+                      child: Text(
+                        '恢复',
+                        style: AppTypography.base(
+                          fontSize: 12,
+                          fontWeight: AppTypography.medium,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1786,28 +1848,6 @@ class _Toggle extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Overline extends StatelessWidget {
-  const _Overline({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        title,
-        style: AppTypography.base(
-          fontSize: 12,
-          fontWeight: AppTypography.bold,
-          color: AppColors.textTertiary,
-          letterSpacing: 0.6,
         ),
       ),
     );

@@ -60,6 +60,7 @@ class AppDialog {
     AppNotificationTone tone = AppNotificationTone.info,
     IconData? icon,
     required List<AppDialogField> fields,
+    String? Function(Map<String, String> values)? validator,
   }) async {
     final formKey = GlobalKey<_InputFormState>();
     return _showAdaptive<Map<String, String>>(
@@ -72,9 +73,15 @@ class AppDialog {
       actions: _DialogActionSpec.buttons(
         confirm: confirmLabel,
         cancel: cancelLabel,
-        onConfirm: (dialogContext) =>
-            Navigator.of(dialogContext)
-                .pop<Map<String, String>>(formKey.currentState!.values),
+        onConfirm: (dialogContext) {
+          final values = formKey.currentState!.values;
+          final error = validator?.call(values);
+          if (error != null) {
+            formKey.currentState!.setError(error);
+            return;
+          }
+          Navigator.of(dialogContext).pop<Map<String, String>>(values);
+        },
         onCancel: (dialogContext) =>
             Navigator.of(dialogContext).pop<Map<String, String>>(),
       ),
@@ -617,10 +624,16 @@ class _InputFormState extends State<_InputForm> {
     for (final field in widget.fields)
       field.id: TextEditingController(text: field.initialValue),
   };
+  String? _error;
 
   Map<String, String> get values => {
     for (final entry in controllers.entries) entry.key: entry.value.text,
   };
+
+  void setError(String? message) {
+    if (!mounted) return;
+    setState(() => _error = message);
+  }
 
   @override
   void dispose() {
@@ -632,6 +645,7 @@ class _InputFormState extends State<_InputForm> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -641,6 +655,9 @@ class _InputFormState extends State<_InputForm> {
           FTextField(
             control: FTextFieldControl.managed(
               controller: controllers[widget.fields[i].id],
+              onChange: (value) {
+                if (_error != null) setState(() => _error = null);
+              },
             ),
             label: Text(widget.fields[i].label),
             hint: widget.fields[i].hint,
@@ -649,6 +666,17 @@ class _InputFormState extends State<_InputForm> {
             maxLines: widget.fields[i].maxLines,
             minLines: widget.fields[i].minLines,
             textInputAction: widget.fields[i].textInputAction,
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _error!,
+            style: AppTypography.base(
+              fontSize: 12,
+              fontWeight: AppTypography.regular,
+              color: colors.stateDangerStrong,
+            ),
           ),
         ],
       ],

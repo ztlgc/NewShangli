@@ -71,13 +71,7 @@ class _CanvasState extends State<_Canvas> {
       children: [
         AppTopBar(
           title: '事由管理',
-          left: AppIconButton(
-            icon: const Icon(AppIcons.chevronLeft, size: 14),
-            backgroundColor: context.appColors.surfaceSubtle,
-            foregroundColor: AppColors.textSecondary,
-            onPressed: () => AppNav.pop(context),
-            radius: 12,
-          ),
+          left: AppBackButton(onPressed: () => AppNav.pop(context)),
           right: AppIconButton(
             icon: const Icon(AppIcons.plus, size: 16),
             backgroundColor: context.appColors.surfaceSubtle,
@@ -85,12 +79,16 @@ class _CanvasState extends State<_Canvas> {
             onPressed: () =>
                 AppNav.push(context, const ReasonDetailPage.create()),
             radius: 12,
+            semanticLabel: '新增事由',
           ),
         ),
         Expanded(
           child: StreamBuilder<List<Reason>>(
             stream: db.reasonsDao.watchAll(),
             builder: (context, snapshot) {
+              if (!snapshot.hasData && !snapshot.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
               final reasons = snapshot.data ?? const <Reason>[];
               final showCount = reasons.length < _visibleCount
                   ? reasons.length
@@ -105,16 +103,11 @@ class _CanvasState extends State<_Canvas> {
                     child: Column(
                       children: [
                         if (reasons.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              '暂无事由，点击右上角添加',
-                              style: AppTypography.base(
-                                fontSize: 14,
-                                fontWeight: AppTypography.medium,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
+                          AppEmptyState(
+                            compact: true,
+                            icon: AppIcons.tags,
+                            title: '暂无事由',
+                            message: '点击右上角 + 新增第一个事由',
                           )
                         else
                           for (var i = 0; i < showCount; i++)

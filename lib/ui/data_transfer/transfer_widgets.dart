@@ -73,12 +73,16 @@ class TransferFooter extends StatelessWidget {
     ),
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: 560),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (secondary != null) ...[secondary!, const SizedBox(height: 8)],
-            AppPrimaryButton(label: label, onTap: onPressed),
+            if (secondary != null) ...[
+              secondary!,
+              if (onPressed != null) const SizedBox(height: 8),
+            ],
+            if (secondary == null || onPressed != null)
+              AppPrimaryButton(label: label, onTap: onPressed),
             const SizedBox(height: 8),
             Text(
               hint,
