@@ -49,6 +49,55 @@ void main() {
             'https://github.com/ztlgc/NewShangli/releases/tag/1.2.5%2B2009';
       expect(GitHubRelease.fromJson(json)!.version.label, '1.2.5+2009');
     });
+
+    test('只提取更新内容章节，过滤下载与验证说明', () {
+      final release = GitHubRelease.fromJson(releaseJson())!;
+      expect(release.updateNotes, contains('修复 **备份恢复** 与 `WebDAV` 校验。'));
+      expect(release.updateNotes, contains('支持应用内下载更新。'));
+      expect(release.updateNotes, isNot(contains('# 礼记')));
+      expect(release.updateNotes, isNot(contains('## 更新内容')));
+      expect(release.updateNotes, isNot(contains('安装包')));
+      expect(release.updateNotes, isNot(contains('自动化测试通过')));
+    });
+
+    test('支持 CRLF、三级更新标题和纯文本回退', () {
+      const raw =
+          '# 版本\r\n\r\n### 更新内容\r\n- 修复问题\r\n#### 细节\r\n补充说明\r\n\r\n## 下载\r\n- 忽略内容';
+      expect(GitHubRelease.extractUpdateNotes(raw), contains('修复问题'));
+      expect(GitHubRelease.extractUpdateNotes(raw), contains('补充说明'));
+      expect(GitHubRelease.extractUpdateNotes(raw), isNot(contains('忽略内容')));
+      expect(GitHubRelease.extractUpdateNotes('修复问题，完善使用体验。'), '修复问题，完善使用体验。');
+      expect(GitHubRelease.extractUpdateNotes('## 更新内容\n'), '');
+    });
+
+    test('选择 arm64 APK 作为应用内下载附件并拒绝非法下载地址', () {
+      final json = releaseJson();
+      (json['assets'] as List).insert(0, {
+        'name': 'Liji_1.2.5+2009_x86.apk',
+        'state': 'uploaded',
+        'browser_download_url': 'https://github.com/ztlgc/NewShangli/releases/download/1.2.5+2009/other.apk',
+      });
+      final release = GitHubRelease.fromJson(json)!;
+      expect(release.fileName, 'Liji_1.2.5+2009_arm64.apk');
+      expect(
+        release.downloadUrl.toString(),
+        'https://github.com/ztlgc/NewShangli/releases/download/1.2.5+2009/Liji.apk',
+      );
+      expect(release.canDownloadInApp, isTrue);
+
+      for (final url in [
+        'https://example.com/app.apk',
+        'https://github.com/other/NewShangli/releases/download/1/app.apk',
+        'https://github.com/ztlgc/NewShangli/releases/download/1/app.apk?x=1',
+        'http://github.com/ztlgc/NewShangli/releases/download/1/app.apk',
+        'https://github.com/ztlgc/NewShangli/releases/download/1/app.zip',
+      ]) {
+        expect(GitHubRelease.isApkDownloadUrl(Uri.parse(url)), isFalse);
+        final bad = releaseJson();
+        (bad['assets'] as List).first['browser_download_url'] = url;
+        expect(GitHubRelease.fromJson(bad), isNull, reason: '应拒绝下载地址 $url');
+      }
+    });
   });
 
   group('GitHub HTTP 客户端', () {

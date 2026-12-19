@@ -111,14 +111,20 @@ class SettingsHomePage extends StatelessWidget {
                   iconBg: AppColors.blue50,
                   iconFg: AppColors.blue600,
                   icon: AppIcons.arrowDown,
-                  title: updates?.checking == true ? '正在检查更新…' : '检查更新',
+                  title:
+                      updates?.downloadLabel ??
+                      (updates?.checking == true ? '正在检查更新…' : '检查更新'),
                   onTap: () {
-                    if (updates?.checking == true) return;
-                    if (updates != null) {
-                      updates.checkForUpdates();
-                    } else {
+                    if (updates == null) {
                       AppNotifier.info(context, '当前环境不支持检查更新');
+                      return;
                     }
+                    if (updates.downloadLabel != null) {
+                      updates.openDownload();
+                      return;
+                    }
+                    if (updates.checking) return;
+                    updates.checkForUpdates();
                   },
                 ),
                 const SizedBox(height: AppLayout.sectionGap),

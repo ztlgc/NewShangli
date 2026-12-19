@@ -186,4 +186,176 @@ void main() {
       );
     });
   });
+
+  group('下载任务与 Android 下载通道', () {
+    late FakeUpdatePlatform platform;
+    late AppUpdateService service;
+    late GitHubRelease release;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      platform = FakeUpdatePlatform();
+      release = releaseFixture();
+      service = AppUpdateService(
+        platform: platform,
+        fetchLatest: () async => release,
+      );
+    });
+
+    test('开始下载后持久化任务并恢复，安装透传附件信息', () async {
+      final task = await service.startDownload(release);
+      expect(task.downloadId, 101);
+      expect(task.version.label, '1.2.5+2009');
+      expect(task.fileName, 'Liji_1.2.5+2009_arm64.apk');
+      expect(task.downloadUrl, release.downloadUrl);
+      expect(platform.downloadRequests, [
+        (release.downloadUrl!, 'Liji_1.2.5+2009_arm64.apk'),
+      ]);
+
+      final restored = await service.restoreDownload();
+      expect(restored, isNotNull);
+      expect(restored!.downloadId, 101);
+      expect(restored.fileName, task.fileName);
+
+      platform.downloadStatusValue = AppDownloadStatus.running;
+      platform.bytesDownloaded = 256;
+      platform.totalBytes = 1024;
+      final state = await service.downloadState(restored);
+      expect(state.status, AppDownloadStatus.running);
+      expect(state.progress, 0.25);
+
+      platform.installResult = AppInstallResult.permissionRequired;
+      expect(
+        await service.installDownload(restored),
+        AppInstallResult.permissionRequired,
+      );
+      expect(platform.installRequests, [(101, 'Liji_1.2.5+2009_arm64.apk')]);
+    });
+
+    test('下载状态缺失视为失败，取消清理持久化并移除系统任务', () async {
+      final task = await service.startDownload(release);
+      platform.statusAvailable = false;
+      final missing = await service.downloadState(task);
+      expect(missing.status, AppDownloadStatus.failed);
+      expect(missing.reason, -1);
+
+      expect(await service.cancelDownload(task), true);
+      expect(platform.canceledDownloadIds, [101]);
+      expect(await service.restoreDownload(), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt(AppUpdateService.downloadIdKey), isNull);
+    });
+
+    test('重试下载取消旧任务并保存新任务', () async {
+      final first = await service.startDownload(release);
+      platform.nextDownloadId = 202;
+      final second = await service.retryDownload(first);
+      expect(platform.canceledDownloadIds, [101]);
+      expect(second.downloadId, 202);
+      expect((await service.restoreDownload())!.downloadId, 202);
+    });
+
+    test('拒绝非本仓库下载地址，并清理危险文件名', () async {
+      final invalidUrl = GitHubRelease(
+        version: release.version,
+        notes: '',
+        page: release.page,
+        downloadUrl: Uri.parse('https://example.com/app.apk'),
+        fileName: 'app.apk',
+      );
+      await expectLater(
+        service.startDownload(invalidUrl),
+        throwsFormatException,
+      );
+      expect(platform.downloadRequests, isEmpty);
+
+      final sanitized = await service.startDownload(
+        GitHubRelease(
+          version: release.version,
+          notes: '',
+          page: release.page,
+          downloadUrl: release.downloadUrl,
+          fileName: 'bad:name?.apk',
+        ),
+      );
+      expect(sanitized.fileName, 'bad_name_.apk');
+      expect(platform.downloadRequests.single.$2, 'bad_name_.apk');
+    });
+
+    test('忽略缺少字段或文件名非法的本地下载任务', () async {
+      SharedPreferences.setMockInitialValues({
+        AppUpdateService.downloadIdKey: 101,
+        AppUpdateService.downloadVersionKey: '1.2.5+2009',
+        AppUpdateService.downloadFileNameKey: 'bad/name.apk',
+        AppUpdateService.downloadUrlKey: 'https://github.com/ztlgc/NewShangli/releases/download/1.2.5+2009/Liji.apk',
+      });
+      expect(await service.restoreDownload(), isNull);
+    });
+
+    test('Android 通道映射下载与安装参数和状态', () async {
+      String? startedUrl;
+      String? startedName;
+      int? statusId;
+      int? canceledId;
+      Map<String, Object?>? installArgs;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(AndroidAppUpdatePlatform.channel, (
+            call,
+          ) async {
+            switch (call.method) {
+              case 'startDownload':
+                final args = Map<String, Object?>.from(call.arguments as Map);
+                startedUrl = args['url'] as String?;
+                startedName = args['fileName'] as String?;
+                return 88;
+              case 'downloadStatus':
+                statusId = (call.arguments as Map)['downloadId'] as int?;
+                return {
+                  'status': 'running',
+                  'bytesDownloaded': 50,
+                  'totalBytes': 100,
+                  'reason': 0,
+                  'localUri': 'file:///tmp/app.apk',
+                };
+              case 'cancelDownload':
+                canceledId = (call.arguments as Map)['downloadId'] as int?;
+                return true;
+              case 'installApk':
+                installArgs = Map<String, Object?>.from(call.arguments as Map);
+                return 'permission_required';
+            }
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(AndroidAppUpdatePlatform.channel, null);
+      });
+      const android = AndroidAppUpdatePlatform();
+      final id = await android.startDownload(
+        url: Uri.parse(
+          'https://github.com/ztlgc/NewShangli/releases/download/1.2.5+2009/Liji.apk',
+        ),
+        fileName: 'Liji.apk',
+      );
+      expect(id, 88);
+      expect(startedUrl, startsWith('https://github.com/ztlgc/NewShangli/'));
+      expect(startedName, 'Liji.apk');
+
+      final state = await android.downloadStatus(88);
+      expect(statusId, 88);
+      expect(state!.status, AppDownloadStatus.running);
+      expect(state.bytesDownloaded, 50);
+      expect(state.totalBytes, 100);
+      expect(state.progress, 0.5);
+      expect(state.localUri, 'file:///tmp/app.apk');
+
+      expect(await android.cancelDownload(88), true);
+      expect(canceledId, 88);
+      expect(
+        await android.installApk(downloadId: 88, fileName: 'Liji.apk'),
+        AppInstallResult.permissionRequired,
+      );
+      expect(installArgs, {'downloadId': 88, 'fileName': 'Liji.apk'});
+    });
+  });
 }

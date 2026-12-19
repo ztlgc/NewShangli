@@ -12,6 +12,7 @@ analyzer:
     - build/**
     - android/**
     - output/** # Historical audit snapshots, not current source/tests.
+    - toolchain/** # Local Flutter SDK checkout; analyzed with its own options, not the app's.
 include: package:flutter_lints/flutter.yaml
 
 linter:

@@ -2,13 +2,16 @@
 
 ## 使用方式
 
-- 仅当前 Android 实现支持读取安装版本和打开下载页面。启动后异步读取版本并检查更新，不阻塞数据库初始化或首页。
+- 当前 Android 实现支持读取安装版本、浏览器打开 Release 页面、应用内下载、后台下载和调起系统安装。启动后异步读取版本并检查更新，不阻塞数据库初始化或首页。
 - 更新源固定为 `https://api.github.com/repos/ztlgc/NewShangli/releases/latest`，无需登录或内置 GitHub Token。
 - 每 24 小时最多自动检查一次，失败也计入间隔。断网、超时、限流等自动检查失败保持安静；「设置 → 检查更新」可立即重试，不受间隔或忽略设置限制。
-- 草稿、预发布和没有已上传 APK 附件的 Release 不提示更新。
-- 发现更新后显示当前完整版本、最新完整版本和 Release 说明，支持「前往下载」「稍后」「忽略此版本」。说明按纯文本显示，可滚动查看。
+- 草稿、预发布和没有已上传 APK 附件的 Release 不提示更新。附件只接受本仓库 `https://github.com/ztlgc/NewShangli/releases/download/....apk` 地址，并优先选择名称包含 `arm64` 的 APK。
+- 发现更新后显示当前完整版本、最新完整版本和渲染后的「更新内容」章节：只提取 `## 更新内容` / `更新说明` 等章节（没有章节时回退正文），过滤下载、验证等后续章节；支持标题、列表、加粗、行内代码、链接和代码块的轻量 Markdown 渲染，内容在弹窗内独立滚动。
+- 支持「立即更新」「后台下载」「稍后」「忽略此版本」；没有应用内下载附件的历史发布回退为「前往下载」浏览器页面。
+- 应用内下载通过 Android `DownloadManager` 保存到应用专属外部 `Download/` 目录，并显示系统下载通知；应用在后台或进程被系统回收后下载仍可继续。下载任务（ID、版本、文件名、地址）保存在偏好设置中，重启后恢复进度/完成提示。
+- 应用内进度弹窗显示百分比、已下载/总大小，可「后台下载」关闭弹窗后继续、或「取消下载」；失败可重试。后台下载进行中时设置页「检查更新」显示下载进度，完成后显示「更新已下载，点击安装」；后台完成或回到前台时弹出「更新下载完成」安装提示。
 - 自动检查结果返回时若正在其他页面或应用已切入后台，等回到主页和前台后再提示。请求和弹窗共用操作锁，避免重复点击产生多个弹窗。
-- 「前往下载」打开仓库的 Release 页面，由浏览器下载 APK，再由 Android 系统确认安装。没有应用内下载进度或静默安装。
+- 安装通过 `FileProvider` 将应用专属下载目录中的 APK 以只读 URI 交给系统安装器；Android 8.0 及以上首次需在系统设置中允许「安装未知应用」，应用会跳转授权页，返回后再次点击安装。系统安装界面仍需用户确认，不做静默安装。
 
 ## 版本约定
 
@@ -45,11 +48,12 @@ Gradle 将原始 `flutter.versionName` 和 `flutter.versionCode` 写入应用资
 ## 代码与验证入口
 
 - `lib/update/app_version.dart`：完整版本解析及数值比较。
-- `lib/update/github_release.dart`：正式版和 APK 筛选、固定仓库地址校验、HTTP 请求。总请求超时 15 秒，响应正文最大 512 KiB。
-- `lib/update/app_update_service.dart`：版本读取缓存、自动检查间隔、忽略设置、手动检查。
-- `lib/platform/app_update_platform.dart`、`android/app/src/main/kotlin/com/example/newshangli/MainActivity.kt`：Android 版本读取及浏览器跳转。
-- `lib/ui/app_update_host.dart`：启动检查、操作锁、延后提示、弹窗与失败反馈。
-- `test/update/`、`test/ui/app_update_test.dart`：版本、网络、限流、忽略与界面回归测试。
+- `lib/update/github_release.dart`：正式版和 APK 附件筛选、下载地址校验、更新内容章节提取、固定仓库地址校验、HTTP 请求。总请求超时 15 秒，响应正文最大 512 KiB。
+- `lib/update/app_update_service.dart`：版本读取缓存、自动检查间隔、忽略设置、手动检查、下载任务持久化/恢复/取消/重试与安装调用。
+- `lib/platform/app_update_platform.dart`、`android/app/src/main/kotlin/com/example/newshangli/MainActivity.kt`：Android 版本读取、浏览器跳转、`DownloadManager` 下载/进度/取消、权限检查与 `FileProvider` 安装。
+- `lib/ui/update_notes_view.dart`：更新内容轻量 Markdown 解析与渲染。
+- `lib/ui/app_update_host.dart`、`lib/ui/pages/settings_home_page.dart`：启动检查、操作锁、延后提示、更新/后台下载/安装弹窗、进度恢复与失败反馈。
+- `test/update/`、`test/ui/app_update_test.dart`、`test/ui/update_notes_view_test.dart`：版本、网络、附件筛选、章节提取、Markdown 渲染、下载/后台/恢复/安装与界面回归测试。
 
 ## 本次验证（2026-11-08）
 
@@ -61,3 +65,12 @@ Gradle 将原始 `flutter.versionName` 和 `flutter.versionCode` 写入应用资
 - 已确认线上 Latest 接口返回旧正式版标签 `1.2.5` 及已上传 APK，旧标签兼容场景纳入测试。本次未修改线上 Release。
 
 自动化测试不替代 Android 真机浏览器跳转和覆盖安装验收；本次未进行真机安装。
+
+## 本次验证（2026-12-19）
+
+- 更新内容改为只提取「更新内容」章节并渲染轻量 Markdown（标题、列表、加粗、行内代码、链接、代码块），不再显示原始标记与下载/验证长文本；保留空章节与无章节回退。
+- 应用内下载、后台下载、取消/重试、重启恢复、完成安装提示、未知来源授权与安装文件缺失均有回归覆盖。
+- 完整回归 `flutter test --no-pub --concurrency=2`：476 项通过、1 项文档截图测试按配置跳过。
+- `dart analyze lib test`：0 error、0 warning，保留 36 条既有 info。
+- Android ARM64 Release 编译通过；APK 元数据确认 versionName `1.2.5`、versionCode `4011`、`native-code: arm64-v8a`、minSdk 24、targetSdk 36；v2 签名与 `zipalign -P 16` 校验通过；合并清单确认 `REQUEST_INSTALL_PACKAGES`、`FileProvider`（`com.example.newshangli.fileprovider`）、`allowBackup=false` 与 `fullBackupContent=false`。
+- 本轮未发布新版本，也未在 Android 真机上验收系统下载通知、未知来源授权与覆盖安装；真机系统安装界面仍需人工确认。

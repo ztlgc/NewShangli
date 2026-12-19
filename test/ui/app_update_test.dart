@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:newshangli/platform/app_update_platform.dart';
 import 'package:newshangli/ui/app_forui_theme.dart';
 import 'package:newshangli/ui/app_theme.dart';
 import 'package:newshangli/ui/app_update_host.dart';
@@ -47,6 +48,13 @@ Future<void> _dispose(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+void _useTallViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
   late FakeUpdatePlatform platform;
 
@@ -88,15 +96,165 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('启动检查提示更新，下载打开正确的 Release 页面', (tester) async {
+  testWidgets('发现新版本时只显示渲染后的更新内容', (tester) async {
     await _pumpSettings(tester, service(() async => releaseFixture()));
     expect(find.text('发现新版本 1.2.5+2009'), findsOneWidget);
-    await tester.tap(find.text('前往下载'));
-    await tester.pumpAndSettle();
+    expect(find.text('当前版本：1.2.5+2008'), findsOneWidget);
     expect(
-      platform.opened.toString(),
-      'https://github.com/ztlgc/NewShangli/releases/tag/1.2.5+2009',
+      find.textContaining('修复 备份恢复 与 WebDAV 校验。', findRichText: true),
+      findsOneWidget,
     );
+    expect(
+      find.textContaining('支持应用内下载更新。', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('安装包：', findRichText: true), findsNothing);
+    expect(find.textContaining('自动化测试通过', findRichText: true), findsNothing);
+    expect(find.textContaining('**', findRichText: true), findsNothing);
+    expect(find.textContaining('`', findRichText: true), findsNothing);
+    expect(find.text('立即更新'), findsOneWidget);
+    expect(find.text('后台下载'), findsOneWidget);
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    await _dispose(tester);
+  });
+
+  testWidgets('立即更新显示应用内下载进度，完成后安装', (tester) async {
+    platform.bytesDownloaded = 512;
+    platform.totalBytes = 1024;
+    platform.downloadStatusValue = AppDownloadStatus.running;
+    await _pumpSettings(tester, service(() async => releaseFixture()));
+    await tester.tap(find.text('立即更新'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(platform.downloadRequests, hasLength(1));
+    expect(platform.downloadRequests.single.$2, 'Liji_1.2.5+2009_arm64.apk');
+    expect(find.text('正在下载版本 1.2.5+2009'), findsOneWidget);
+    expect(find.textContaining('50%'), findsOneWidget);
+
+    platform.downloadStatusValue = AppDownloadStatus.successful;
+    platform.bytesDownloaded = 1024;
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('版本 1.2.5+2009 已下载完成'), findsOneWidget);
+    expect(find.text('安装更新'), findsOneWidget);
+
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+    expect(platform.installRequests, [(101, 'Liji_1.2.5+2009_arm64.apk')]);
+    expect(find.text('已打开系统安装程序'), findsOneWidget);
+    await _dispose(tester);
+  });
+
+  testWidgets('后台下载在后台继续，回到前台完成时提示安装', (tester) async {
+    _useTallViewport(tester);
+    platform.bytesDownloaded = 512;
+    platform.totalBytes = 1024;
+    platform.downloadStatusValue = AppDownloadStatus.running;
+    await _pumpSettings(tester, service(() async => releaseFixture()));
+    await tester.tap(find.text('后台下载'));
+    await tester.pump();
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(platform.downloadRequests, hasLength(1));
+    expect(find.text('发现新版本 1.2.5+2009'), findsNothing);
+    expect(find.text('更新下载中 50%'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    platform.downloadStatusValue = AppDownloadStatus.successful;
+    platform.bytesDownloaded = 1024;
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    expect(find.text('更新下载完成'), findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('更新下载完成'), findsOneWidget);
+    expect(find.textContaining('版本 1.2.5+2009 已下载完成'), findsOneWidget);
+
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+    expect(platform.installRequests, hasLength(1));
+    await _dispose(tester);
+  });
+
+  testWidgets('取消下载清理任务与设置页状态', (tester) async {
+    _useTallViewport(tester);
+    platform.downloadStatusValue = AppDownloadStatus.running;
+    await _pumpSettings(tester, service(() async => releaseFixture()));
+    await tester.tap(find.text('立即更新'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('取消下载'), findsOneWidget);
+
+    await tester.tap(find.text('取消下载'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(platform.canceledDownloadIds, [101]);
+    expect(find.text('正在下载版本 1.2.5+2009'), findsNothing);
+    expect(find.text('检查更新'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt(AppUpdateService.downloadIdKey), isNull);
+    await _dispose(tester);
+  });
+
+  testWidgets('安装权限缺失与安装文件缺失给出提示', (tester) async {
+    _useTallViewport(tester);
+    platform.downloadStatusValue = AppDownloadStatus.successful;
+    platform.bytesDownloaded = 1024;
+    platform.totalBytes = 1024;
+    await _pumpSettings(tester, service(() async => releaseFixture()));
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('安装更新'), findsOneWidget);
+
+    platform.installResult = AppInstallResult.permissionRequired;
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('请允许从礼记安装应用，返回后再次点击安装'), findsOneWidget);
+    expect(find.text('安装更新'), findsOneWidget);
+
+    platform.installResult = AppInstallResult.fileMissing;
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('安装文件不存在，请重新检查更新'), findsOneWidget);
+    expect(find.text('安装更新'), findsNothing);
+    expect(find.text('检查更新'), findsOneWidget);
+    await _dispose(tester);
+  });
+
+  testWidgets('重启后恢复后台下载任务，完成后可安装', (tester) async {
+    _useTallViewport(tester);
+    SharedPreferences.setMockInitialValues({
+      AppUpdateService.lastAutomaticCheckKey: _now.millisecondsSinceEpoch,
+      AppUpdateService.downloadIdKey: 77,
+      AppUpdateService.downloadVersionKey: '1.2.5+2009',
+      AppUpdateService.downloadFileNameKey: 'Liji_1.2.5+2009_arm64.apk',
+      AppUpdateService.downloadUrlKey: 'https://github.com/ztlgc/NewShangli/releases/download/1.2.5+2009/Liji.apk',
+    });
+    platform.downloadStatusValue = AppDownloadStatus.running;
+    platform.bytesDownloaded = 256;
+    platform.totalBytes = 1024;
+    await _pumpSettings(tester, service(() async => releaseFixture()));
+    expect(find.text('更新下载中 25%'), findsOneWidget);
+
+    platform.downloadStatusValue = AppDownloadStatus.successful;
+    platform.bytesDownloaded = 1024;
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('更新下载完成'), findsOneWidget);
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+    expect(platform.installRequests, [(77, 'Liji_1.2.5+2009_arm64.apk')]);
     await _dispose(tester);
   });
 
@@ -190,9 +348,15 @@ void main() {
     await _dispose(tester);
   });
 
-  testWidgets('下载页无法打开时显示失败提示', (tester) async {
+  testWidgets('未提供应用内下载附件时回退到浏览器下载并提示失败', (tester) async {
     platform.openResult = false;
-    await _pumpSettings(tester, service(() async => releaseFixture()));
+    final fixture = releaseFixture();
+    final browserOnly = GitHubRelease(
+      version: fixture.version,
+      notes: fixture.notes,
+      page: fixture.page,
+    );
+    await _pumpSettings(tester, service(() async => browserOnly));
     await tester.tap(find.text('前往下载'));
     await tester.pumpAndSettle();
     expect(find.text('无法打开下载页面，请检查是否已安装浏览器'), findsOneWidget);

@@ -62,4 +62,5 @@ flutter {
 
 dependencies {
     implementation("com.google.android.play:core:1.10.3")
+    implementation("androidx.core:core:1.16.0")
 }

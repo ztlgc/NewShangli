@@ -106,14 +106,18 @@ class AppDialog {
     BuildContext context, {
     required String title,
     String? message,
+    Widget? content,
     required List<AppDialogChoice<T>> choices,
+    AppNotificationTone tone = AppNotificationTone.info,
+    IconData? icon,
+    bool dismissible = true,
   }) => _showAdaptive<T>(
     context,
-    tone: AppNotificationTone.info,
-    icon: null,
+    tone: tone,
+    icon: icon,
     title: title,
     message: message,
-    content: null,
+    content: content,
     actions: _DialogActionSpec.options([
       for (final choice in choices)
         _DialogOption(
@@ -121,7 +125,26 @@ class AppDialog {
           primary: choice.primary,
           onSelect: (context) => Navigator.of(context).pop<T>(choice.value),
         ),
-    ]),
+    ], dismissible: dismissible),
+  );
+
+  /// 显示仅含自定义内容和自定义操作区的对话框（操作按钮放在 content 内）。
+  static Future<T?> showCustom<T>(
+    BuildContext context, {
+    required String title,
+    String? message,
+    Widget? content,
+    AppNotificationTone tone = AppNotificationTone.info,
+    IconData? icon,
+    bool dismissible = true,
+  }) => _showAdaptive<T>(
+    context,
+    tone: tone,
+    icon: icon,
+    title: title,
+    message: message,
+    content: content,
+    actions: _DialogActionSpec.none(dismissible: dismissible),
   );
 
   // ---------------------------------------------------------------------------
@@ -264,8 +287,13 @@ class _DialogActionSpec {
     this.options,
   });
 
-  factory _DialogActionSpec.options(List<_DialogOption> options) =>
-      _DialogActionSpec._(options: options);
+  factory _DialogActionSpec.options(
+    List<_DialogOption> options, {
+    bool dismissible = true,
+  }) => _DialogActionSpec._(options: options, dismissible: dismissible);
+
+  factory _DialogActionSpec.none({bool dismissible = true}) =>
+      _DialogActionSpec._(dismissible: dismissible);
 
   factory _DialogActionSpec.buttons({
     required String confirm,
@@ -299,6 +327,9 @@ class _DialogActionSpec {
   final void Function(BuildContext)? onConfirm;
   final void Function(BuildContext)? onCancel;
   final List<_DialogOption>? options;
+
+  bool get hasActions =>
+      options != null || single || confirmLabel != null || cancelLabel != null;
 }
 
 /// Dialog 实际渲染的容器
@@ -358,9 +389,11 @@ class _AppDialogShell extends StatelessWidget {
             ),
           ],
           if (content != null) ...[const SizedBox(height: 16), content!],
-          const SizedBox(height: 20),
-          // 按钮区
-          _DialogActionRow(actions: actions, toneFg: toneFg),
+          if (actions.hasActions) ...[
+            const SizedBox(height: 20),
+            // 按钮区
+            _DialogActionRow(actions: actions, toneFg: toneFg),
+          ],
         ],
       ),
     );
