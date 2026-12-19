@@ -114,55 +114,72 @@ class DataImportService {
     final stat = await f.stat();
     final fileName = p.basename(sourceFilePath);
     final fileHash = await _sha256OfFile(f);
-
-    final dest = await _copyToImportDir(
-      source: f,
-      fileName: fileName,
-      fileHash: fileHash,
-    );
-    final logFile = await _prepareLogFile(jobId: _db.newId());
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final normalizedMapping = <String, String>{
-      for (final entry in (fieldMapping ?? const <String, String?>{}).entries)
-        if (entry.value != null) entry.key.trim(): entry.value!.trim(),
-    };
-    if ((mediaZipPath ?? '').trim().isNotEmpty) {
-      final zip = File(mediaZipPath!.trim());
-      if (!await zip.exists()) {
-        throw const DataImportException('媒体ZIP文件不存在');
-      }
-      final zipHash = await _sha256OfFile(zip);
-      final zipDest = await _copyToImportDir(
-        source: zip,
-        fileName: p.basename(zip.path),
-        fileHash: zipHash,
-      );
-      normalizedMapping[_kMediaZipPathField] = zipDest.path;
+    final mediaZipRaw = (mediaZipPath ?? '').trim();
+    final zip = mediaZipRaw.isEmpty ? null : File(mediaZipRaw);
+    if (zip != null && !await zip.exists()) {
+      throw const DataImportException('媒体ZIP文件不存在');
     }
-    final mappingJson = normalizedMapping.isEmpty
-        ? null
-        : jsonEncode(normalizedMapping);
 
-    final jobId = await _db.dataImportJobsDao.insertOne(
-      DataImportJobsCompanion.insert(
-        bookId: bookId,
-        filePath: dest.path,
+    File? copiedSource;
+    File? copiedLog;
+    File? copiedZip;
+    try {
+      final (dest, sourceCreated) = await _copyToImportDir(
+        source: f,
         fileName: fileName,
         fileHash: fileHash,
-        fileSize: stat.size,
-        format: format.name,
-        status: DataImportStatus.pending.name,
-        importKind: kind.name,
-        mappingJson: mappingJson == null
-            ? const Value.absent()
-            : Value(mappingJson),
-        errorLogPath: Value(logFile.path),
-        startedAt: now,
-        updatedAt: now,
-      ),
-    );
+      );
+      if (sourceCreated) copiedSource = dest;
 
-    return jobId;
+      final (logFile, logCreated) = await _prepareLogFile(jobId: _db.newId());
+      if (logCreated) copiedLog = logFile;
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final normalizedMapping = <String, String>{
+        for (final entry in (fieldMapping ?? const <String, String?>{}).entries)
+          if (entry.value != null) entry.key.trim(): entry.value!.trim(),
+      };
+      if (zip != null) {
+        final zipHash = await _sha256OfFile(zip);
+        final (zipDest, zipCreated) = await _copyToImportDir(
+          source: zip,
+          fileName: p.basename(zip.path),
+          fileHash: zipHash,
+        );
+        if (zipCreated) copiedZip = zipDest;
+        normalizedMapping[_kMediaZipPathField] = zipDest.path;
+      }
+      final mappingJson = normalizedMapping.isEmpty
+          ? null
+          : jsonEncode(normalizedMapping);
+
+      return await _db.dataImportJobsDao.insertOne(
+        DataImportJobsCompanion.insert(
+          bookId: bookId,
+          filePath: dest.path,
+          fileName: fileName,
+          fileHash: fileHash,
+          fileSize: stat.size,
+          format: format.name,
+          status: DataImportStatus.pending.name,
+          importKind: kind.name,
+          mappingJson: mappingJson == null
+              ? const Value.absent()
+              : Value(mappingJson),
+          errorLogPath: Value(logFile.path),
+          startedAt: now,
+          updatedAt: now,
+        ),
+      );
+    } catch (_) {
+      for (final created in [copiedSource, copiedZip, copiedLog]) {
+        if (created == null) continue;
+        try {
+          if (await created.exists()) await created.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   static final _running = Expando<Set<String>>();
@@ -331,7 +348,7 @@ class DataImportService {
     return digest.toString();
   }
 
-  Future<File> _copyToImportDir({
+  Future<(File, bool)> _copyToImportDir({
     required File source,
     required String fileName,
     required String fileHash,
@@ -341,19 +358,19 @@ class DataImportService {
     await importDir.create(recursive: true);
     final ext = p.extension(fileName);
     final dest = File(p.join(importDir.path, '$fileHash$ext'));
-    if (await dest.exists()) return dest;
-    return source.copy(dest.path);
+    if (await dest.exists()) return (dest, false);
+    await source.copy(dest.path);
+    return (dest, true);
   }
 
-  Future<File> _prepareLogFile({required String jobId}) async {
+  Future<(File, bool)> _prepareLogFile({required String jobId}) async {
     final dir = await _documentsDirectoryProvider();
     final logDir = Directory(p.join(dir.path, 'imports', 'logs'));
     await logDir.create(recursive: true);
     final file = File(p.join(logDir.path, '$jobId.log.txt'));
-    if (!await file.exists()) {
-      await file.writeAsString('', flush: true);
-    }
-    return file;
+    if (await file.exists()) return (file, false);
+    await file.writeAsString('', flush: true);
+    return (file, true);
   }
 
   Future<void> _appendLog(String? logPath, String line) async {

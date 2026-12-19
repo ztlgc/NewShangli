@@ -16,8 +16,18 @@ import 'app_icons.dart';
 Future<bool> requireEditProtectionPassword(
   BuildContext context, {
   required String title,
+  EditProtectionService? service,
 }) async {
-  final config = await EditProtectionConfig.load();
+  final protection = service ?? EditProtectionService();
+  final EditProtectionConfig config;
+  try {
+    config = await protection.load();
+  } catch (_) {
+    if (context.mounted) {
+      AppNotifier.error(context, '编辑保护配置读取失败，请稍后重试');
+    }
+    return false;
+  }
   if (!config.enabled) return true;
   if (!context.mounted) return false;
   // 开启但缺少密码凭据属于损坏状态：任何输入都无法通过验证，直接拒绝并提示，
@@ -48,9 +58,16 @@ Future<bool> requireEditProtectionPassword(
   final password = result?['password']?.trim() ?? '';
   if (password.isEmpty) return false;
 
-  final ok = await EditProtectionService().verifyPassword(password);
-  if (!ok && context.mounted) {
-    AppNotifier.error(context, '密码错误');
+  try {
+    final ok = await protection.verifyPassword(password);
+    if (!ok && context.mounted) {
+      AppNotifier.error(context, '密码错误');
+    }
+    return ok;
+  } catch (_) {
+    if (context.mounted) {
+      AppNotifier.error(context, '编辑保护校验失败，请稍后重试');
+    }
+    return false;
   }
-  return ok;
 }

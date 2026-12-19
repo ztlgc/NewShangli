@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' show Value;
 
 import '../../data/local/drift/app_database.dart';
+import '../../media/media_cleanup_service.dart';
 import '../../media/media_storage_service.dart';
 import '../app_database_scope.dart';
 import '../app_dialog.dart';
@@ -209,20 +210,24 @@ class _CanvasState extends State<_Canvas> {
     if (!mounted) return;
     if (result == null || result.files.isEmpty) return;
     final next = List<String>.from(record.attachments ?? const <String>[]);
+    final saved = <String>[];
     try {
       for (final f in result.files) {
         final path = f.path;
         if (path == null || path.trim().isEmpty) continue;
         final stored = await _mediaStorageService.saveAttachmentFromPath(path);
         next.add(stored);
+        saved.add(stored);
       }
-      await db.giftRecordsDao.updateOne(
+      final updated = await db.giftRecordsDao.updateOne(
         record.copyWith(attachments: Value(next.isEmpty ? null : next)),
       );
+      if (!updated) throw StateError('记录未更新');
       if (!mounted) return;
       _reloadRecord();
       AppNotifier.success(context, '已添加附件');
     } catch (e) {
+      await MediaCleanupService().deleteUnreferenced(db, saved);
       if (!mounted) return;
       AppNotifier.error(context, '添加附件失败：$e');
     }

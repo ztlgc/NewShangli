@@ -21,7 +21,6 @@ If the task references a prototype or token mapping, also inspect:
 
 - `prototype/design-tokens.json`
 - `prototype/index.html`
-- `stitch_exports/`
 
 ## Design Intent
 

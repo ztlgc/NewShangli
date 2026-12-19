@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:newshangli/data/local/drift/app_database.dart';
 import 'package:newshangli/ui/app_database_scope.dart';
+import 'package:newshangli/ui/app_toast.dart';
 import 'package:newshangli/ui/pages/relation_type_manage_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -82,6 +83,33 @@ void main() {
     // 清理计时器并卸载组件树，避免测试收尾出现遗留 Timer。
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await db.close();
+  });
+
+  testWidgets('关系类型名称超过 64 个字符时不保存', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await tester.pumpWidget(
+      AppDatabaseScope(
+        db: db,
+        child: const MaterialApp(home: RelationTypeManagePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(FLucideIcons.plus));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), '朋' * 65);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('类型名称最多64个字符'), findsOneWidget);
+    expect(await db.relationTypesDao.listAll(), isEmpty);
+    expect(tester.takeException(), isNull);
+    AppToast.dismiss();
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));
     await db.close();

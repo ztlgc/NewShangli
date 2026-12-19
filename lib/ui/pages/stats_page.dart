@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 import 'package:provider/provider.dart';
 
-import '../../stats/stats_db.dart';
 import '../../stats/stats_repository.dart';
 import '../../stats/stats_time_range.dart';
 import '../app_bottom_sheet.dart';
@@ -19,7 +18,7 @@ import '../lunar_date_picker.dart';
 import '../stats/stats_cards.dart';
 import '../stats/stats_view_model.dart';
 
-final StatsRepository _statsRepository = StatsRepository(db: StatsDb());
+const StatsRepository _statsRepository = StatsRepository();
 
 class StatsPage extends StatefulWidget {
   const StatsPage({super.key, this.now, this.repository});
@@ -61,7 +60,13 @@ class _StatsPageState extends State<StatsPage> {
     if (vm == null) return const SizedBox.shrink();
     return ChangeNotifierProvider<StatsViewModel>.value(
       value: vm,
-      child: _StatsPageBody(now: widget.now ?? DateTime.now),
+      // A replaced database rebuilds the view model with its default period.
+      // Reset the page's own tab state with it so the requested range and
+      // `vm.dataRange` cannot stay out of sync and spin forever.
+      child: _StatsPageBody(
+        key: ObjectKey(_boundDatabase),
+        now: widget.now ?? DateTime.now,
+      ),
     );
   }
 }
@@ -69,7 +74,7 @@ class _StatsPageState extends State<StatsPage> {
 enum _StatsTab { month, year, custom }
 
 class _StatsPageBody extends StatefulWidget {
-  const _StatsPageBody({required this.now});
+  const _StatsPageBody({super.key, required this.now});
   final DateTime Function() now;
   @override
   State<_StatsPageBody> createState() => _StatsPageBodyState();

@@ -141,4 +141,46 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await db.close();
   });
+
+  testWidgets('数据库替换后重置统计页签状态，不会停留在无限加载', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final repo = _FakeStatsRepository();
+    final firstDb = AppDatabase.forTesting(NativeDatabase.memory());
+    final secondDb = AppDatabase.forTesting(NativeDatabase.memory());
+
+    Widget buildPage(AppDatabase db) => AppDatabaseScope(
+      db: db,
+      child: MaterialApp(
+        home: StatsPage(now: () => DateTime(2026, 3, 1), repository: repo),
+      ),
+    );
+
+    await tester.pumpWidget(buildPage(firstDb));
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('年统计'));
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('2026年'), findsWidgets);
+
+    await tester.pumpWidget(buildPage(secondDb));
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('月统计'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(BarChart), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await firstDb.close();
+    await secondDb.close();
+  });
 }

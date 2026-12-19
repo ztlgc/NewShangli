@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/local/drift/app_database.dart';
 import '../../export/account_book_pdf_export_service.dart';
+import '../../media/media_cleanup_service.dart';
 import '../../media/media_storage_service.dart';
 import '../app_data.dart';
 import '../app_database_scope.dart';
@@ -162,19 +163,23 @@ class _CanvasState extends State<_Canvas> {
 
     final next = List<String>.from(book.attachments ?? const <String>[]);
     final mediaStorageService = MediaStorageService();
+    final saved = <String>[];
     try {
       for (final f in result.files) {
         final path = f.path;
         if (path == null || path.trim().isEmpty) continue;
         final stored = await mediaStorageService.saveAttachmentFromPath(path);
         next.add(stored);
+        saved.add(stored);
       }
-      await db.accountBooksDao.updateOne(
+      final updated = await db.accountBooksDao.updateOne(
         book.copyWith(attachments: Value(next.isEmpty ? null : next)),
       );
+      if (!updated) throw StateError('账簿未更新');
       if (!context.mounted) return;
       AppNotifier.success(context, '已添加附件');
     } catch (e) {
+      await MediaCleanupService().deleteUnreferenced(db, saved);
       if (!context.mounted) return;
       AppNotifier.error(context, '添加附件失败：$e');
     }
@@ -206,10 +211,11 @@ class _CanvasState extends State<_Canvas> {
     if (!next.remove(path)) return;
 
     try {
-      await db.accountBooksDao.updateOne(
+      final updated = await db.accountBooksDao.updateOne(
         book.copyWith(attachments: Value(next.isEmpty ? null : next)),
       );
-      await MediaStorageService().deleteStoredPath(path);
+      if (!updated) throw StateError('账簿未更新');
+      await MediaCleanupService().deleteUnreferenced(db, [path]);
       if (!context.mounted) return;
       AppNotifier.success(context, '附件已删除');
     } catch (e) {

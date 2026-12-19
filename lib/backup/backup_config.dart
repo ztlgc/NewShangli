@@ -212,14 +212,18 @@ class BackupConfig {
     final scheme = parsed.scheme.toLowerCase();
     if (scheme != 'http' && scheme != 'https') return null;
     final normalizedPath = parsed.path.trim().isEmpty ? '/' : parsed.path;
-    var authority = parsed.host;
-    if (parsed.hasPort) {
-      authority = '$authority:${parsed.port}';
+    try {
+      // Uri 构造器会正确保留 IPv6 方括号、端口与 userInfo，同时丢弃 query/fragment。
+      return Uri(
+        scheme: scheme,
+        userInfo: parsed.userInfo.isEmpty ? null : parsed.userInfo,
+        host: parsed.host,
+        port: parsed.hasPort ? parsed.port : null,
+        path: normalizedPath,
+      );
+    } on FormatException {
+      return null;
     }
-    if (parsed.userInfo.isNotEmpty) {
-      authority = '${parsed.userInfo}@$authority';
-    }
-    return Uri.tryParse('$scheme://$authority$normalizedPath');
   }
 
   static const String _kWebDavEnabledKey = 'backup_webdav_enabled_v1';
@@ -446,12 +450,15 @@ class BackupStateStore {
       if (decoded is! List) return <BackupHistoryEntry>[];
       final items = <BackupHistoryEntry>[];
       for (final item in decoded) {
-        if (item is Map) {
+        if (item is! Map) continue;
+        try {
           final map = Map<String, dynamic>.from(item);
           final entry = BackupHistoryEntry.fromJson(map);
           if (entry.fileName.trim().isNotEmpty && entry.sizeBytes > 0) {
             items.add(entry);
           }
+        } catch (_) {
+          // 跳过单条损坏的历史记录，避免整段历史被清空。
         }
       }
       return items;

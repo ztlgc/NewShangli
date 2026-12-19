@@ -450,5 +450,38 @@ void main() {
       final escapedFile = File('${tempDir.path}/imports/files/escape.txt');
       expect(await escapedFile.exists(), false);
     });
+
+    test('缺少媒体 ZIP 时创建任务失败且不残留复制文件或日志', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final bookId = await db.accountBooksDao.insertOne(
+        AccountBooksCompanion.insert(
+          name: '测试账簿',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final csv = File('${tempDir.path}/input.csv');
+      await csv.writeAsString('数据类型,联系人姓名\n联系人列表,张三\n', flush: true);
+      final service = DataImportService(
+        db: db,
+        documentsDirectoryProvider: () async => tempDir,
+      );
+
+      await expectLater(
+        service.createJob(
+          bookId: bookId,
+          sourceFilePath: csv.path,
+          kind: DataImportKind.recordsAndPersons,
+          mediaZipPath: '${tempDir.path}/missing.zip',
+        ),
+        throwsA(isA<DataImportException>()),
+      );
+
+      final filesDir = Directory('${tempDir.path}/imports/files');
+      final logsDir = Directory('${tempDir.path}/imports/logs');
+      expect(!filesDir.existsSync() || filesDir.listSync().isEmpty, isTrue);
+      expect(!logsDir.existsSync() || logsDir.listSync().isEmpty, isTrue);
+      expect(await db.select(db.dataImportJobs).get(), isEmpty);
+    });
   });
 }

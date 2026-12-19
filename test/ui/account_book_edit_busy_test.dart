@@ -6,6 +6,7 @@ import 'package:newshangli/data/local/drift/app_database.dart';
 import 'package:newshangli/security/edit_protection.dart';
 import 'package:newshangli/ui/app_data.dart';
 import 'package:newshangli/ui/app_database_scope.dart';
+import 'package:newshangli/ui/app_toast.dart';
 import 'package:newshangli/ui/pages/account_book_edit_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -65,5 +66,42 @@ void main() {
     expect(saved!.name, '原账簿名');
     expect(find.text('保存'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('账簿名称超过 32 个字符时不保存', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() async => db.close());
+    await db.accountBooksDao.insertOne(
+      AccountBooksCompanion(
+        bookId: const Value('book_default'),
+        name: const Value('默认账簿'),
+      ),
+    );
+    await db.accountBooksDao.insertOne(
+      AccountBooksCompanion(
+        bookId: const Value('book_a'),
+        name: const Value('原账簿名'),
+        reasonType: const Value('婚礼'),
+      ),
+    );
+
+    await tester.pumpWidget(
+      AppDatabaseScope(
+        db: db,
+        child: const MaterialApp(home: AccountBookEditPage(bookId: 'book_a')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(EditableText).first, '账' * 33);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('账簿名称最多32个字符'), findsOneWidget);
+    expect((await db.accountBooksDao.findById('book_a'))!.name, '原账簿名');
+    expect(tester.takeException(), isNull);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
   });
 }

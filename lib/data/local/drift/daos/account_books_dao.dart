@@ -13,11 +13,12 @@ class AccountBooksDao extends DatabaseAccessor<AppDatabase>
     )..where((t) => t.bookId.equals(bookId))).watchSingle();
   }
 
-  /// 查询所有账簿（按创建时间倒序）。
+  /// 查询所有有效账簿（按创建时间倒序）。
   Stream<List<AccountBook>> watchAll() {
-    return (select(
-      accountBooks,
-    )..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch();
+    return (select(accountBooks)
+          ..where((t) => t.deletedAt.isNull())
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .watch();
   }
 
   /// 根据 bookId 查询单个账簿。

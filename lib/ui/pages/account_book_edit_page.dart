@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
 import '../../data/local/drift/app_database.dart';
-import '../../media/media_storage_service.dart';
+import '../../media/media_cleanup_service.dart';
 import '../../utils/date_util.dart';
 import '../app_database_scope.dart';
 import '../app_bottom_sheet.dart';
@@ -177,6 +177,10 @@ class _CanvasState extends State<_Canvas> {
       _toast('账簿名称不能为空');
       return;
     }
+    if (name.characters.length > 32) {
+      _toast('账簿名称最多32个字符');
+      return;
+    }
     final reason = await _db.reasonsDao.findByName(_reasonType);
     if (!mounted) return;
     if (reason == null || !reason.enabled) {
@@ -265,10 +269,7 @@ class _CanvasState extends State<_Canvas> {
         ...await _db.giftRecordsDao.attachmentPathsByBookId(bookId),
       ];
       await _db.accountBooksDao.deleteById(bookId);
-      final media = MediaStorageService();
-      for (final path in attachmentPaths) {
-        await media.deleteStoredPath(path);
-      }
+      await MediaCleanupService().deleteUnreferenced(_db, attachmentPaths);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {

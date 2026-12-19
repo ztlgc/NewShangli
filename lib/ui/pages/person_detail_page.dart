@@ -3,6 +3,7 @@ import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/drift.dart' show Value;
 
 import '../../data/local/drift/app_database.dart';
+import '../../media/media_cleanup_service.dart';
 import '../../media/media_storage_service.dart';
 import '../app_data.dart';
 import '../app_database_scope.dart';
@@ -212,20 +213,29 @@ class _CanvasState extends State<_Canvas> {
     if (result == null || result.files.isEmpty) return;
     final path = result.files.first.path;
     if (path == null || path.trim().isEmpty) return;
+    String? stored;
     try {
-      final stored = await _mediaStorageService.saveAvatarFromPath(
+      stored = await _mediaStorageService.saveAvatarFromPath(
         path,
         oldStoredPath: person.avatarUri,
       );
-      await db.personsDao.updateOne(
+      final updated = await db.personsDao.updateOne(
         person.copyWith(
           avatarUri: Value(stored.trim().isEmpty ? null : stored.trim()),
         ),
       );
+      if (!updated) throw StateError('联系人未更新');
+      await MediaCleanupService().deleteUnreferenced(db, [
+        person.avatarUri,
+        stored,
+      ]);
       if (!mounted) return;
       _reload();
       AppNotifier.success(context, '头像已更新');
     } catch (e) {
+      if (stored != null) {
+        await MediaCleanupService().deleteUnreferenced(db, [stored]);
+      }
       if (!mounted) return;
       AppNotifier.error(context, '头像更新失败：$e');
     }

@@ -50,6 +50,27 @@ void main() {
     );
   });
 
+  test('BackupConfig 保留 IPv6、端口与认证信息并移除查询参数', () {
+    final uri = BackupConfig.parseAndNormalizeWebDavBaseUrl(
+      ' http://alice@[2001:db8::1]:5000/dav/?a=1#frag ',
+    );
+    expect(uri, isNotNull);
+    expect(uri.toString(), 'http://alice@[2001:db8::1]:5000/dav/');
+    expect(uri!.host, '2001:db8::1');
+    expect(uri.port, 5000);
+  });
+
+  test('BackupStateStore 跳过损坏的历史条目并保留其余记录', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'backup_history_entries_v1':
+          '[{"type":"manual","atMs":1767225600000,"fileName":"valid.zip","sizeBytes":12},'
+          '{"type":123,"atMs":"bad","fileName":"broken.zip","sizeBytes":-1},'
+          '{"type":"auto","atMs":1767225600001,"fileName":"valid2.zip","sizeBytes":34}]',
+    });
+    final history = await BackupStateStore.getHistory();
+    expect(history.map((e) => e.fileName), ['valid.zip', 'valid2.zip']);
+  });
+
   test('BackupStateStore 持久化本地备份状态与失败信息', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
 

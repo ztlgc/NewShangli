@@ -48,6 +48,7 @@ app.*.map.json
 
 # Android build outputs and local SDK/signing configuration
 .gradle/
+.kotlin/
 .cxx/
 .externalNativeBuild/
 *.class
@@ -68,6 +69,7 @@ app.*.map.json
 /tmp/
 /temp/
 /backups/
+/toolchain/
 /build_size_report.txt
 *.db
 *.db-wal

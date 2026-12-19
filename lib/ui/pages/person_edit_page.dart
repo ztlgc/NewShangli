@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show Value;
 
 import '../../data/local/drift/app_database.dart';
 import '../../import/default_book_service.dart';
+import '../../media/media_cleanup_service.dart';
 import '../../media/media_storage_service.dart';
 import '../app_bottom_sheet.dart';
 import '../app_database_scope.dart';
@@ -70,9 +71,24 @@ class _PersonEditPageState extends State<PersonEditPage> {
   String _savedNote = '';
   final DefaultBookService _defaultBookService = DefaultBookService();
   final MediaStorageService _mediaStorageService = MediaStorageService();
+  final MediaCleanupService _mediaCleanupService = MediaCleanupService();
+  final Set<String> _originalAvatarPaths = <String>{};
+  final Set<String> _stagedAvatarPaths = <String>{};
+  AppDatabase? _boundDatabase;
 
   @override
   void dispose() {
+    final db = _boundDatabase;
+    if (db != null) {
+      final candidates = <String>{
+        ..._originalAvatarPaths,
+        ..._stagedAvatarPaths,
+        if ((_avatarUrl ?? '').trim().isNotEmpty) _avatarUrl!.trim(),
+      };
+      if (candidates.isNotEmpty) {
+        unawaited(_mediaCleanupService.deleteUnreferenced(db, candidates));
+      }
+    }
     _nameCtrl.dispose();
     _noteCtrl.dispose();
     _nameFocus.dispose();
@@ -83,6 +99,7 @@ class _PersonEditPageState extends State<PersonEditPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _boundDatabase = AppDatabaseScope.of(context);
     if (_inited) return;
     _inited = true;
     _authorized = widget.personId == null;
@@ -256,7 +273,9 @@ class _PersonEditPageState extends State<PersonEditPage> {
           ),
           note: Value(note.isEmpty ? null : note),
         );
-        await db.personsDao.updateOne(updated);
+        if (!await db.personsDao.updateOne(updated)) {
+          throw StateError('联系人未更新');
+        }
       }
       if (!mounted) return;
       Navigator.of(context).pop(targetId);
@@ -288,6 +307,7 @@ class _PersonEditPageState extends State<PersonEditPage> {
         path,
         oldStoredPath: _avatarUrl,
       );
+      _stagedAvatarPaths.add(stored);
       if (!mounted) return;
       setState(() => _avatarUrl = stored);
       _toast(context, '头像已更新');
@@ -492,6 +512,10 @@ class _PersonEditPageState extends State<PersonEditPage> {
         _savedNote = _noteCtrl.text.trim();
         _relationship = person.relationshipType;
         _avatarUrl = person.avatarUri;
+        _originalAvatarPaths.clear();
+        if ((person.avatarUri ?? '').trim().isNotEmpty) {
+          _originalAvatarPaths.add(person.avatarUri!.trim());
+        }
         _personBookId = person.bookId;
       });
     } catch (_) {

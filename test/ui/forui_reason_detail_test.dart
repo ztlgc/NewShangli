@@ -29,4 +29,24 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await db.close();
   });
+
+  testWidgets('事由名称超过 64 个字符时不保存', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await tester.pumpWidget(
+      AppDatabaseScope(
+        db: db,
+        child: const MaterialApp(home: ReasonDetailPage.create()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(EditableText).first, '礼' * 65);
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('事由名称最多64个字符'), findsOneWidget);
+    expect(await db.reasonsDao.listAll(), isEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await db.close();
+  });
 }

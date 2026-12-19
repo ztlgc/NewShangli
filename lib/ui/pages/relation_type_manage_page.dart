@@ -226,6 +226,10 @@ class _RelationTypeEditorSheetState extends State<_RelationTypeEditorSheet> {
       AppNotifier.warning(context, '类型名称不能为空');
       return;
     }
+    if (text.characters.length > 64) {
+      AppNotifier.warning(context, '类型名称最多64个字符');
+      return;
+    }
     final current = widget.type;
     if (current != null &&
         current.name.trim().toLowerCase() != text.toLowerCase()) {

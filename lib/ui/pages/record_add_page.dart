@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
@@ -7,6 +9,7 @@ import 'package:dotted_border/dotted_border.dart';
 
 import '../../data/local/drift/app_database.dart';
 import '../../import/default_book_service.dart';
+import '../../media/media_cleanup_service.dart';
 import '../../media/media_storage_service.dart';
 import '../app_bottom_sheet.dart';
 import '../app_database_scope.dart';
@@ -74,6 +77,10 @@ class _RecordAddPageState extends State<RecordAddPage> {
   String _personName = '';
   final DefaultBookService _defaultBookService = DefaultBookService();
   final MediaStorageService _mediaStorageService = MediaStorageService();
+  final MediaCleanupService _mediaCleanupService = MediaCleanupService();
+  final Set<String> _originalAttachments = <String>{};
+  final Set<String> _stagedMediaPaths = <String>{};
+  AppDatabase? _boundDatabase;
   List<String> _attachments = <String>[];
 
   late final TextEditingController _amountController;
@@ -91,6 +98,17 @@ class _RecordAddPageState extends State<RecordAddPage> {
 
   @override
   void dispose() {
+    final db = _boundDatabase;
+    if (db != null) {
+      final candidates = <String>{
+        ..._originalAttachments,
+        ..._stagedMediaPaths,
+        ..._attachments,
+      };
+      if (candidates.isNotEmpty) {
+        unawaited(_mediaCleanupService.deleteUnreferenced(db, candidates));
+      }
+    }
     _amountController
       ..removeListener(_markDirty)
       ..dispose();
@@ -103,6 +121,7 @@ class _RecordAddPageState extends State<RecordAddPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _boundDatabase = AppDatabaseScope.of(context);
     if (_loaded) return;
     _loaded = true;
     _authorized = widget.recordId == null;
@@ -327,7 +346,9 @@ class _RecordAddPageState extends State<RecordAddPage> {
     final db = AppDatabaseScope.of(context);
     late final List<AccountBook> books;
     try {
-      books = await db.select(db.accountBooks).get();
+      books = await (db.select(
+        db.accountBooks,
+      )..where((t) => t.deletedAt.isNull())).get();
     } catch (_) {
       if (mounted) AppNotifier.error(context, '账簿加载失败，请重试');
       return;
@@ -656,6 +677,9 @@ class _RecordAddPageState extends State<RecordAddPage> {
         _attachments = List<String>.from(
           record.attachments ?? const <String>[],
         );
+        _originalAttachments
+          ..clear()
+          ..addAll(_attachments);
         _dirty = false;
       });
     } catch (_) {
@@ -681,6 +705,7 @@ class _RecordAddPageState extends State<RecordAddPage> {
         if (path == null || path.trim().isEmpty) continue;
         final stored = await _mediaStorageService.saveAttachmentFromPath(path);
         next.add(stored);
+        _stagedMediaPaths.add(stored);
       }
       if (!mounted) return;
       setState(() {

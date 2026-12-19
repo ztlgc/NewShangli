@@ -59,9 +59,17 @@ class DataRestoreService {
     final remoteDir = BackupConfig.normalizeWebDavRemoteDir(
       config.webDavRemoteDir.trim(),
     );
+    final remoteFileName = entry.fileName.trim();
+    if (remoteFileName.isEmpty ||
+        remoteFileName == '.' ||
+        remoteFileName == '..' ||
+        remoteFileName.contains('/') ||
+        remoteFileName.contains(r'\')) {
+      throw const DataRestoreException('备份文件名无效');
+    }
     final remotePath = _buildRemotePath(
       remoteDir: remoteDir,
-      fileName: entry.fileName,
+      fileName: remoteFileName,
     );
     final client = WebDavClient(
       baseUrl: baseUrl,
@@ -87,6 +95,7 @@ class DataRestoreService {
       if (await tmpDir.exists()) {
         await tmpDir.delete(recursive: true);
       }
+      await _cleanupGuardIfUnused(docs, guardDir);
     }
   }
 
@@ -106,12 +115,29 @@ class DataRestoreService {
     await guardDir.create(recursive: true);
 
     onProgress('正在校验备份包…');
-    await _restoreFromZip(
-      zipFile: zipFile,
-      docsDir: docs,
-      guardDir: guardDir,
-      onProgress: onProgress,
-    );
+    try {
+      await _restoreFromZip(
+        zipFile: zipFile,
+        docsDir: docs,
+        guardDir: guardDir,
+        onProgress: onProgress,
+      );
+    } finally {
+      await _cleanupGuardIfUnused(docs, guardDir);
+    }
+  }
+
+  /// 仅在不存在未完成恢复日志时删除保护副本；日志仍在说明它仍可能用于回退。
+  static Future<void> _cleanupGuardIfUnused(
+    Directory docs,
+    Directory guardDir,
+  ) async {
+    try {
+      if (await RestoreSafety.journal(docs).exists()) return;
+      if (await guardDir.exists()) await guardDir.delete(recursive: true);
+    } catch (_) {
+      // 清理旧副本失败不影响已提交的恢复结果，也不影响下次恢复。
+    }
   }
 
   Future<void> restoreFromLocalPath({
@@ -176,14 +202,27 @@ class DataRestoreService {
     if (manifestEntry == null) {
       throw const DataRestoreException('备份包缺少 manifest.json');
     }
-    final manifestRaw = utf8.decode((manifestEntry.content as List<int>));
-    final manifest = jsonDecode(manifestRaw);
-    if (manifest is! Map) {
+    final Map<dynamic, dynamic> manifest;
+    try {
+      final manifestRaw = utf8.decode(manifestEntry.content as List<int>);
+      final decoded = jsonDecode(manifestRaw);
+      if (decoded is! Map) throw const FormatException('manifest 内容无效');
+      manifest = decoded;
+    } on FormatException catch (e) {
+      throw DataRestoreException('manifest 内容无效：${e.message}');
+    } catch (_) {
       throw const DataRestoreException('manifest 内容无效');
     }
-    final dbFileInArchive =
-        (manifest['dbFile'] as String?) ??
-        'db/newshangli_drift.snapshot.sqlite';
+    final rawDbFile = manifest['dbFile'];
+    final Object? dbFileInArchive =
+        rawDbFile ?? 'db/newshangli_drift.snapshot.sqlite';
+    if (dbFileInArchive is! String || !_isSafeArchivePath(dbFileInArchive)) {
+      throw const DataRestoreException('manifest 数据库路径无效');
+    }
+    final mediaIncluded = manifest['mediaIncluded'];
+    if (mediaIncluded is! bool) {
+      throw const DataRestoreException('manifest 媒体标记无效');
+    }
     ArchiveFile? dbEntry;
     for (final file in archive.files) {
       if (file.name == dbFileInArchive) {
@@ -198,7 +237,10 @@ class DataRestoreService {
     final stagedDb = File(p.join(guardDir.path, 'incoming.sqlite'));
     final incomingBytes = dbEntry.content as List<int>;
     final expectedHash = manifest['dbSha256'];
+    final expectedSize = manifest['dbSizeBytes'];
     if (expectedHash is! String ||
+        (expectedSize != null && expectedSize is! int) ||
+        (expectedSize is int && expectedSize != incomingBytes.length) ||
         sha256.convert(incomingBytes).toString() != expectedHash ||
         manifest['formatVersion'] != 1 ||
         manifest['schemaVersion'] != AppDatabase.currentSchemaVersion) {
@@ -210,7 +252,7 @@ class DataRestoreService {
       stagedDb,
       docsDir,
       archive.files.map((f) => f.name).toSet(),
-      includeMedia: manifest['mediaIncluded'] == true,
+      includeMedia: mediaIncluded,
     );
     final dbPath = p.join(docsDir.path, 'newshangli_drift.sqlite');
     final walPath = '$dbPath-wal';
@@ -302,6 +344,13 @@ class DataRestoreService {
         ? normalized.substring(0, normalized.length - 1)
         : normalized;
     return p.posix.join(normalized, fileName);
+  }
+
+  static bool _isSafeArchivePath(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.contains('\u0000')) return false;
+    if (trimmed.startsWith('/') || trimmed.contains(':')) return false;
+    return !trimmed.replaceAll(r'\', '/').split('/').contains('..');
   }
 }
 

@@ -129,6 +129,9 @@ class _ReasonDetailPageState extends State<ReasonDetailPage> {
                           validator: (v) {
                             final t = (v ?? '').trim();
                             if (t.isEmpty) return '事由名称不能为空';
+                            if (t.characters.length > 64) {
+                              return '事由名称最多64个字符';
+                            }
                             return null;
                           },
                         ),

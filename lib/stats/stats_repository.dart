@@ -1,4 +1,3 @@
-import 'stats_db.dart';
 import 'stats_engine.dart';
 import 'stats_models.dart';
 import 'stats_time_range.dart';
@@ -37,13 +36,9 @@ class StatsSourceRecord {
   final String? note;
 }
 
+/// 统计计算直接基于 Drift 查询到的当前记录，不再维护第二份统计数据库。
 class StatsRepository implements IStatsRepository {
-  StatsRepository({required StatsDb db}) : _db = db;
-
-  final StatsDb _db;
-
-  int? _lastSyncFingerprint;
-  final Map<String, _CacheEntry> _cache = <String, _CacheEntry>{};
+  const StatsRepository();
 
   @override
   Future<StatsSnapshot> load(
@@ -103,62 +98,9 @@ class StatsRepository implements IStatsRepository {
     return out;
   }
 
-  /// 将源记录同步到统计数据库。应在加载统计数据前调用一次。
-  Future<void> ensureSynced(List<StatsSourceRecord> records) async {
-    // 缓存/同步指纹：
-    // - 之前仅用 records.length + max(occurredAt) 作为指纹，无法覆盖“仅变更 bookId”等场景
-    // - 这里改为对记录关键字段做滚动哈希，以保证统计结果与账簿归属实时一致
-    var fp = 0;
-    for (final r in records) {
-      final occurredAtS = r.occurredAt.millisecondsSinceEpoch ~/ 1000;
-      final effectiveBookId = _normalizeBookId(r.bookId);
-      fp = Object.hash(
-        fp,
-        r.id,
-        effectiveBookId,
-        r.direction,
-        r.amountCent,
-        r.eventName,
-        r.personName,
-        occurredAtS,
-        r.note ?? '',
-      );
-    }
-    if (_lastSyncFingerprint == fp) return;
-    _lastSyncFingerprint = fp;
-    _cache.clear();
-
-    final rows = <Map<String, Object?>>[];
-    for (final r in records) {
-      rows.add(<String, Object?>{
-        'id': r.id,
-        'book_id': _normalizeBookId(r.bookId),
-        'direction': r.direction,
-        'amount_cent': r.amountCent,
-        'event_name': r.eventName,
-        'person_name': r.personName,
-        'occurred_at_s': r.occurredAt.millisecondsSinceEpoch ~/ 1000,
-      });
-    }
-    await _db.upsertRecords(rows);
-  }
-
-  String _normalizeBookId(String? bookId) {
-    final v = bookId?.trim();
-    if (v == null || v.isEmpty) return 'book_default';
-    return v;
-  }
-
   String? _normalizeFilterBookId(String? bookId) {
     final v = bookId?.trim();
     if (v == null || v.isEmpty) return null;
     return v;
   }
-}
-
-class _CacheEntry {
-  const _CacheEntry({required this.data, required this.expiresAtMs});
-
-  final StatsSnapshot data;
-  final int expiresAtMs;
 }

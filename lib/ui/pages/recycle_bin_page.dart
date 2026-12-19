@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/local/drift/app_database.dart';
+import '../../media/media_cleanup_service.dart';
 import '../app_database_scope.dart';
 import '../app_dialog.dart';
 import '../app_icons.dart';
@@ -606,6 +607,24 @@ class _RecycleBinContentState extends State<_RecycleBinContent> {
         }
         return changed;
       });
+      if (purge && count > 0) {
+        final mediaCandidates = <String?>[];
+        for (final item in items) {
+          if (persons) {
+            mediaCandidates.add(item.person?.avatarUri);
+          } else {
+            mediaCandidates.addAll(
+              item.record?.record.attachments ?? const <String>[],
+            );
+          }
+        }
+        if (persons) {
+          for (final record in related) {
+            mediaCandidates.addAll(record.attachments ?? const <String>[]);
+          }
+        }
+        await MediaCleanupService().deleteUnreferenced(db, mediaCandidates);
+      }
       if (!mounted) return;
       setState(() {
         _selectedIds.clear();
