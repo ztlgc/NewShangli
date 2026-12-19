@@ -74,3 +74,11 @@ Gradle 将原始 `flutter.versionName` 和 `flutter.versionCode` 写入应用资
 - `dart analyze lib test`：0 error、0 warning，保留 36 条既有 info。
 - Android ARM64 Release 编译通过；APK 元数据确认 versionName `1.2.5`、versionCode `4012`、`native-code: arm64-v8a`、minSdk 24、targetSdk 36；v2 签名与 `zipalign -P 16` 校验通过；合并清单确认 `REQUEST_INSTALL_PACKAGES`、`FileProvider`（`com.example.newshangli.fileprovider`）、`allowBackup=false` 与 `fullBackupContent=false`。
 - 本轮未发布新版本，也未在 Android 真机上验收系统下载通知、未知来源授权与覆盖安装；真机系统安装界面仍需人工确认。
+
+## 1.2.5+2013 发布验证（2026-12-19）
+
+- 设置页面及子页面 UI 梳理完成：统一返回按钮、分组标题、空态与危险操作样式，补齐无障碍标签与触控区域，修复编辑保护密码弹窗校验、数据备份状态文案、导入目标账簿展示与暗色模式配色等问题。
+- 完整回归 `flutter test`：476 项通过、1 项文档截图测试按配置跳过。
+- `dart analyze lib test`：无 error、无 warning，保留 36 条既有 info。
+- Android ARM64 Release 编译通过；APK 元数据确认 versionName `1.2.5`、versionCode `4013`、`native-code: arm64-v8a`、minSdk 24、targetSdk 36；v2 签名与 `zipalign -P 16` 校验通过；合并清单确认 `REQUEST_INSTALL_PACKAGES`、`FileProvider`（`com.example.newshangli.fileprovider`）、`allowBackup=false` 与 `fullBackupContent=false`。
+- 本轮未在 Android 真机上验收安装、升级覆盖与触控体验；真机验收仍需人工确认。
